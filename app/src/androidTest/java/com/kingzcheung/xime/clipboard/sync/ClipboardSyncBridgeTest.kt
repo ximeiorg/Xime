@@ -3,7 +3,7 @@ package com.kingzcheung.xime.clipboard.sync
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kingzcheung.xime.clipboard.ClipboardManager
-import com.kingzcheung.xime.clipboard.db.ClipboardDatabase
+import com.kingzcheung.xime.data.db.XimeDatabase
 import com.kingzcheung.xime.plugin.core.api.ClipboardProfile
 import com.kingzcheung.xime.plugin.core.api.ClipboardSyncPlugin
 import com.kingzcheung.xime.plugin.core.model.PluginContext
@@ -35,7 +35,7 @@ class ClipboardSyncBridgeTest {
     fun setup() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         context.getSharedPreferences("clipboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        runBlocking { ClipboardDatabase.getInstance(context).clipboardDao().deleteAll() }
+        runBlocking { XimeDatabase.getInstance(context).clipboardDao().deleteAll() }
         clipboardManager = ClipboardManager.getInstance(context)
         awaitCondition { clipboardManager.clipboardItems.value.isEmpty() }
     }
@@ -43,7 +43,7 @@ class ClipboardSyncBridgeTest {
     @After
     fun tearDown() {
         context.getSharedPreferences("clipboard_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        runBlocking { ClipboardDatabase.getInstance(context).clipboardDao().deleteAll() }
+        runBlocking { XimeDatabase.getInstance(context).clipboardDao().deleteAll() }
     }
 
     private fun awaitCondition(timeoutMs: Long = 5000, condition: () -> Boolean) {

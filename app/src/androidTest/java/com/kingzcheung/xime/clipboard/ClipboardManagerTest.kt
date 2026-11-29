@@ -2,7 +2,7 @@ package com.kingzcheung.xime.clipboard
 
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
-import com.kingzcheung.xime.clipboard.db.ClipboardDatabase
+import com.kingzcheung.xime.data.db.XimeDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -24,7 +24,7 @@ class ClipboardManagerTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         clearClipboardPrefs()
         runBlocking {
-            ClipboardDatabase.getInstance(context).clipboardDao().deleteAll()
+            XimeDatabase.getInstance(context).clipboardDao().deleteAll()
         }
         clipboardManager = ClipboardManager.getInstance(context)
         awaitCondition({ clipboardManager.clipboardItems.value.isEmpty() })
@@ -34,7 +34,7 @@ class ClipboardManagerTest {
     fun tearDown() {
         clearClipboardPrefs()
         runBlocking {
-            ClipboardDatabase.getInstance(context).clipboardDao().deleteAll()
+            XimeDatabase.getInstance(context).clipboardDao().deleteAll()
         }
     }
 
