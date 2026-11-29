@@ -335,7 +335,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val hostAreaLayoutListener =
         View.OnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = bottom - top
-            if (h > 0 && h != hostAreaHeightPxState.value) {
+            if (h <= 0) return@OnLayoutChangeListener
+            // 模糊态窗口高度由 keyboardContentHeightPx 撑起，inputArea 报的是窗口自身高度，
+            // 不是宿主可用高度；若拿它做预算，快捷发送面板会被重复扣一次，键盘塌到 120dp。
+            val selfSized = com.kingzcheung.xime.ui.keyboard.KeyboardHostFit.isSelfSizedWindowHeight(
+                hostHeightPx = h,
+                contentHeightPx = keyboardContentHeightPx,
+                requestedWindowHeightPx = window.window?.attributes?.height ?: 0,
+            )
+            if (!selfSized && h != hostAreaHeightPxState.value) {
                 hostAreaHeightPxState.value = h
                 // 承载区比键盘还小（独立 IME 面板）：上次会话留下的浮动键盘无处安放，
                 // 直接退回停靠态，否则用户找不到退出悬浮的入口（入口已隐藏）
@@ -2091,7 +2099,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         area.addOnLayoutChangeListener(hostAreaLayoutListener)
                         hostAreaView = area
                     }
-                    if (area.height > 0) hostAreaHeightPxState.value = area.height
+                    if (area.height > 0 &&
+                        !com.kingzcheung.xime.ui.keyboard.KeyboardHostFit.isSelfSizedWindowHeight(
+                            hostHeightPx = area.height,
+                            contentHeightPx = keyboardContentHeightPx,
+                            requestedWindowHeightPx = window.window?.attributes?.height ?: 0,
+                        )
+                    ) {
+                        hostAreaHeightPxState.value = area.height
+                    }
                 }
             // 容器在 inputArea 内底部对齐（gravity BOTTOM）：
             // 容器物理高度 = Compose 内容总高，小于全屏窗口时若默认 top-left

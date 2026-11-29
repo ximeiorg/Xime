@@ -89,6 +89,31 @@ class KeyboardHostFitTest {
     }
 
     @Test
+    fun `self-sized blur window is not treated as host budget`() {
+        assertTrue(
+            KeyboardHostFit.isSelfSizedWindowHeight(
+                hostHeightPx = 1068,
+                contentHeightPx = 1068,
+                requestedWindowHeightPx = 1068,
+            )
+        )
+        assertFalse(
+            KeyboardHostFit.isSelfSizedWindowHeight(
+                hostHeightPx = 2412,
+                contentHeightPx = 1068,
+                requestedWindowHeightPx = 1068,
+            )
+        )
+        assertFalse(
+            KeyboardHostFit.isSelfSizedWindowHeight(
+                hostHeightPx = 1068,
+                contentHeightPx = 0,
+                requestedWindowHeightPx = 1068,
+            )
+        )
+    }
+
+    @Test
     fun `host smaller than the keyboard means the reported screen is not the real space`() {
         // Quest：屏高 1766dp 算出 825dp 键盘，承载区只有 500dp → 配置不可信
         assertTrue(KeyboardHostFit.isHostConstrained(requestedDp = 825, hostHeightDp = 500))

@@ -50,4 +50,19 @@ object KeyboardHostFit {
      */
     fun isHostConstrained(requestedDp: Int, hostHeightDp: Int): Boolean =
         hostHeightDp > 0 && requestedDp > hostHeightDp
+
+    /**
+     * 当前承载区高度是否只是我们自己撑起来的输入法窗口高度。
+     *
+     * 窗口模糊开启时输入法窗口会被压到内容高度，`inputArea` 随后报告这个高度，
+     * 不能再把它当成宿主可用预算——否则快捷发送/工具面板一打开，就会从预算里
+     * 再扣一次面板高度，把键盘本体压到最小高度。
+     */
+    fun isSelfSizedWindowHeight(
+        hostHeightPx: Int,
+        contentHeightPx: Int,
+        requestedWindowHeightPx: Int,
+    ): Boolean = contentHeightPx > 0 &&
+        hostHeightPx == contentHeightPx &&
+        requestedWindowHeightPx == contentHeightPx
 }
