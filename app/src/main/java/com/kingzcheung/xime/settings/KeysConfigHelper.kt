@@ -1105,9 +1105,24 @@ object KeysConfigHelper {
     
     private var mergedConfigCache: XimeConfig? = null
     private var mergedConfigVersion = 0
-    
+
+    /** 配置是否已在本进程内完整装载；供启动路径避免重复同步解析。 */
+    @Volatile
+    private var configLoaded = false
+
+    fun isConfigLoaded(): Boolean = configLoaded
+
+    /** 启动预热：已装载时立即返回；未装载时同步装载（调用方应放在后台线程）。 */
+    @Synchronized
+    fun ensureConfigLoaded(context: Context): KeysConfig {
+        if (configLoaded) return config
+        return loadConfig(context)
+    }
+
+    @Synchronized
     fun loadConfig(context: Context): KeysConfig {
-        loadXimeConfig(context)
+        configLoaded = false
+        if (loadXimeConfig(context)) configLoaded = true
         config = config.copy(
             swipeUp = getDefaultSwipeUp(),
             swipeDownEnglish = getDefaultSwipeDownEnglish()
@@ -1173,14 +1188,14 @@ object KeysConfigHelper {
         }
     }
 
-    private fun loadXimeConfig(context: Context) {
+    private fun loadXimeConfig(context: Context): Boolean {
         val customFile = File(context.filesDir, "rime/$XIME_CUSTOM_CONFIG_FILE")
         val customStamp = if (customFile.exists()) {
             customFile.lastModified() to customFile.length()
         } else {
             0L to 0L
         }
-        if (_loadedCustomStamp == customStamp) return
+        if (_loadedCustomStamp == customStamp) return true
         _loadedCustomStamp = customStamp
         // 新一轮装载：丢掉上一轮的文本/解析树，确保读到的是当前资产与当前 custom 配置
         assetTextCache.clear()
@@ -1294,9 +1309,11 @@ object KeysConfigHelper {
                 Log.w(TAG, "Config requires app_version $constraint, current is ${BuildConfig.VERSION_NAME}")
             }
             _configVersion.value++
+            return true
         } catch (e: Exception) {
             _loadedCustomStamp = null
             Log.w(TAG, "Failed to load xime config", e)
+            return false
         }
     }
 
