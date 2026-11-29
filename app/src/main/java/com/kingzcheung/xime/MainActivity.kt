@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
         if (RimeEngine.isInitialized()) return
         prewarmScope.launch {
             try {
-                KeysConfigHelper.loadConfig(this@MainActivity)
+                KeysConfigHelper.ensureConfigLoaded(this@MainActivity)
                 val (userDataDir, sharedDataDir) = RimeConfigHelper.initializeRimeDataAsync(this@MainActivity)
                 RimeEngine.getInstance().initialize(userDataDir, sharedDataDir)
             } catch (e: Exception) {

@@ -779,12 +779,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun initRimeEngine() {
         Log.d(TAG, "initRimeEngine: Starting initialization...")
         
-        // 必须在任何异步操作之前同步加载键盘按键配置，
-        // 否则 KeyboardLayout 组合时 swipeUp/swipeDown 配置可能尚未就绪，
-        // 导致按键上的符号不显示、上滑/下滑手势不触发。
+        // 首次运行必须在组合前装载键盘按键配置，否则 KeyboardLayout 组合时
+        // swipeUp/swipeDown 配置尚未就绪，按键符号/手势不显示。
+        // 正常进程由 Application 预热，这里通常直接命中已装载状态。
         val configStartAt = android.os.SystemClock.elapsedRealtime()
-        runBlocking(Dispatchers.IO) {
-            KeysConfigHelper.loadConfig(this@XimeInputMethodService)
+        if (!KeysConfigHelper.isConfigLoaded()) {
+            runBlocking(Dispatchers.IO) {
+                KeysConfigHelper.ensureConfigLoaded(this@XimeInputMethodService)
+            }
         }
         // 冷启动性能基线：超过 100ms 说明配置解析/资产读取又想主线程要时间了
         val configCost = android.os.SystemClock.elapsedRealtime() - configStartAt
@@ -848,10 +850,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     if (merged.isSuccess) SettingsPreferences.setPendingDictMerge(this@XimeInputMethodService, false)
                 }
 
+                val savedSchema = SettingsPreferences.getCurrentSchema(this@XimeInputMethodService)
+                val availableSchemas = rimeEngine.getAvailableSchemas()
+                val currentSchema = rimeEngine.getCurrentSchema()
                 withContext(Dispatchers.Main) {
-                    val savedSchema = SettingsPreferences.getCurrentSchema(this@XimeInputMethodService)
-                    val availableSchemas = rimeEngine.getAvailableSchemas()
-                    val currentSchema = rimeEngine.getCurrentSchema()
                     Log.d(TAG, "initRimeEngine: currentSchema=$currentSchema, savedSchema=$savedSchema, availableSchemas=${availableSchemas.joinToString()}")
                     
                     when {
@@ -893,28 +895,37 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             // 因为 nativeCreateSession 后 schema 的 processor/translator 等
                             // 可能未完全初始化，switchSchema 会触发完整的初始化流程
                             Log.d(TAG, "initRimeEngine: Switching to saved schema: $savedSchema")
-                            schemaController.applyPageSizeSetting(savedSchema)
-                            rimeEngine.switchSchema(savedSchema)
+                            // 大方案 select_schema 会加载词典/表，放到 IO 线程，避免主线程掉帧
+                            withContext(Dispatchers.IO) {
+                                schemaController.applyPageSizeSetting(savedSchema)
+                                rimeEngine.switchSchema(savedSchema)
+                            }
                         }
                         SchemaManager.isSchemaCompiled(this@XimeInputMethodService, savedSchema) -> {
                             Log.d(TAG, "initRimeEngine: Schema compiled but not in get_schema_list, switching anyway")
-                            schemaController.applyPageSizeSetting(savedSchema)
-                            rimeEngine.switchSchema(savedSchema)
+                            withContext(Dispatchers.IO) {
+                                schemaController.applyPageSizeSetting(savedSchema)
+                                rimeEngine.switchSchema(savedSchema)
+                            }
                         }
                         availableSchemas.isNotEmpty() -> {
                             // savedSchema 不可用且未编译，退而求其次用第一个可用方案
                             val fallbackSchema = availableSchemas.first()
                             Log.d(TAG, "initRimeEngine: savedSchema '$savedSchema' not available, falling back to '$fallbackSchema'")
-                            schemaController.applyPageSizeSetting(fallbackSchema)
-                            rimeEngine.switchSchema(fallbackSchema)
-                            SchemeStore.setCurrent(this@XimeInputMethodService, fallbackSchema)
+                            withContext(Dispatchers.IO) {
+                                schemaController.applyPageSizeSetting(fallbackSchema)
+                                rimeEngine.switchSchema(fallbackSchema)
+                                SchemeStore.setCurrent(this@XimeInputMethodService, fallbackSchema)
+                            }
                         }
                     }
                     
                     sessionController.updateSchemaName()
                     // onStartInput 在部署进行中会跳过 schema 切换与选项恢复，
                     // 部署完成后这里补齐 UI 状态，保证键盘可用
-                    sessionController.restorePersistedSchemaOptions()
+                    withContext(Dispatchers.IO) {
+                        sessionController.restorePersistedSchemaOptions()
+                    }
                     updateUI()
                     Log.d(TAG, "initRimeEngine: Rime engine initialized successfully")
                 }

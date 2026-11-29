@@ -45,6 +45,7 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipFile
@@ -95,6 +96,37 @@ object SchemaManager {
     /** 方案包 default.yaml 的读取上限（防止异常归档把整文件读进内存）。 */
     private const val MAX_PACKAGED_DEFAULT_YAML = 1_048_576L
     internal val yaml = Yaml(configuration = YamlConfiguration(strictMode = false, anchorsAndAliases = com.charleskorn.kaml.AnchorsAndAliases.Permitted(maxAliasCount = UInt.MAX_VALUE)))
+
+    /** 方案文件解析缓存：按 (mtime, size) 失效，避免每次打开键盘重复读整份 schema.yaml。 */
+    private data class SchemaFileStamp(val lastModified: Long, val length: Long)
+
+    private val schemaMetaCache = ConcurrentHashMap<String, Pair<SchemaFileStamp, SchemaMeta?>>()
+    private val schemaSwitchesCache = ConcurrentHashMap<String, Pair<SchemaFileStamp, List<SchemaSwitch>>>()
+
+    private fun stampOf(file: File): SchemaFileStamp =
+        SchemaFileStamp(file.lastModified(), file.length())
+
+    private fun cachedSchemaMeta(file: File): SchemaMeta? {
+        val path = file.absolutePath
+        val stamp = stampOf(file)
+        schemaMetaCache[path]?.let { (cachedStamp, meta) ->
+            if (cachedStamp == stamp) return meta
+        }
+        val meta = parseSchemaYaml(file)
+        schemaMetaCache[path] = stamp to meta
+        return meta
+    }
+
+    private fun cachedSchemaSwitches(file: File): List<SchemaSwitch> {
+        val path = file.absolutePath
+        val stamp = stampOf(file)
+        schemaSwitchesCache[path]?.let { (cachedStamp, switches) ->
+            if (cachedStamp == stamp) return switches
+        }
+        val switches = parseSchemaSwitches(file)
+        schemaSwitchesCache[path] = stamp to switches
+        return switches
+    }
 
     private val downloadClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -521,7 +553,7 @@ object SchemaManager {
             ?: return emptyList()
 
         for (file in schemaFiles) {
-            val meta = parseSchemaYaml(file)
+            val meta = cachedSchemaMeta(file)
             if (meta != null) {
                 schemas.add(meta)
             }
@@ -603,13 +635,7 @@ object SchemaManager {
     fun getSchemaDisplayName(context: Context, schemaId: String): String? {
         val file = File(getRimeDir(context), "$schemaId.schema.yaml")
         if (!file.exists()) return null
-        return try {
-            val entry = yaml.decodeFromString(SchemaYaml.serializer(), file.readText().trimStart('\uFEFF')).schema
-            entry.name.ifEmpty { null }
-        } catch (e: Exception) {
-            try { Log.e(TAG, "Failed to parse schema name for $schemaId", e) } catch (_: Exception) {}
-            null
-        }
+        return cachedSchemaMeta(file)?.name?.ifEmpty { null }
     }
 
     /**
@@ -619,7 +645,7 @@ object SchemaManager {
     fun getSchemaSwitches(context: Context, schemaId: String): List<SchemaSwitch> {
         val file = File(getRimeDir(context), "$schemaId.schema.yaml")
         if (!file.exists()) return emptyList()
-        return parseSchemaSwitches(file)
+        return cachedSchemaSwitches(file)
     }
 
     /**
@@ -644,11 +670,14 @@ object SchemaManager {
             ?.reset
     }
 
-    /** 纯解析：从 .schema.yaml 读取 switches。 */
+    /** 纯解析：从 .schema.yaml 读取 switches。
+     *
+     * 只读到 switches 段结束，不把整份 schema.yaml 读进内存/按行拆分；
+     * 大方案（schema 文件很大、或 switches 在大段配置之后）打开键盘时不会因这里再卡一次。
+     */
     internal fun parseSchemaSwitches(file: File): List<SchemaSwitch> {
         return try {
-            val text = file.readText().trimStart('\uFEFF')
-            val block = extractSwitchesBlock(text) ?: return emptyList()
+            val block = readSwitchesBlock(file) ?: return emptyList()
             val listNode = yaml.parseToYamlNode(block) as? YamlList ?: return emptyList()
             listNode.items.mapNotNull { item ->
                 parseSwitchEntry(item as? YamlMap ?: return@mapNotNull null)
@@ -656,6 +685,32 @@ object SchemaManager {
         } catch (e: Exception) {
             try { Log.w(TAG, "Failed to parse switches for ${file.name}: ${e.message}", e) } catch (_: Exception) {}
             emptyList()
+        }
+    }
+
+    private fun readSwitchesBlock(file: File): String? {
+        file.bufferedReader().use { reader ->
+            var firstLine = true
+            var inSwitches = false
+            val result = mutableListOf<String>()
+            for (rawLine in reader.lineSequence()) {
+                val line = if (firstLine) rawLine.trimStart('\uFEFF') else rawLine
+                firstLine = false
+                if (!inSwitches) {
+                    val trimmed = line.trimStart()
+                    if (trimmed == "switches:" ||
+                        (trimmed.startsWith("switches:") && trimmed.getOrNull(9) == ' ')
+                    ) {
+                        inSwitches = true
+                    }
+                    continue
+                }
+                if (line.isBlank()) continue
+                val indent = line.length - line.trimStart().length
+                if (indent == 0) break
+                result.add(line)
+            }
+            return if (result.isEmpty()) null else result.joinToString("\n")
         }
     }
 

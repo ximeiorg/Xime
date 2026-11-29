@@ -85,6 +85,10 @@ class XimeApplication : Application(), ImageLoaderFactory {
             }.start()
         }
         AppFonts.initialize(this)
+        // 键盘配置预热：IME 服务启动时通常已装载，避免在 onStartInput 前同步解析 xime.yaml。
+        applicationScope.launch {
+            runCatching { KeysConfigHelper.ensureConfigLoaded(this@XimeApplication) }
+        }
         // 安装元数据（方案包/方案/模型版本）预热：首次访问不在引擎初始化线程上同步读库
         Thread {
             runCatching { InstalledItemStore.warmUp(this) }

@@ -350,4 +350,24 @@ class SchemaYamlParserTest {
         assertEquals("abbrev", switches[4].name)
         assertEquals(listOf("简码关", "简码开"), switches[4].states)
     }
+
+    @Test
+    fun `getSchemaSwitches finds section after large preceding config`() {
+        val filler = (1..2000).joinToString("\n") { "  # filler line $it" }
+        val f = writeSchema("""
+            schema:
+              schema_id: test_schema
+              name: Test Schema
+        """.trimIndent() + "\n" + filler + "\n" + """
+            switches:
+              - name: ascii_mode
+                reset: 1
+                states: [ 中文, 英文 ]
+        """.trimIndent())
+        val switches = SchemaManager.parseSchemaSwitches(f)
+        assertEquals(1, switches.size)
+        assertEquals("ascii_mode", switches[0].name)
+        assertEquals(1, switches[0].reset)
+    }
+
 }
