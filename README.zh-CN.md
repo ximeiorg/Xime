@@ -5,7 +5,7 @@
 <h1 align="center">Xime（曦码） - 五笔/拼音输入法</h1>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.tr.md">Türkçe</a>
 </p>
 
 <p align="center">
@@ -182,7 +182,7 @@ git submodule update --init --recursive
 - [Rime](https://rime.im/) - 中州韵输入法引擎
 - [Trime](https://github.com/osfans/trime) - 同文输入法，配置参考
 - [fcitx5-android](https://github.com/fcitx5-android/fcitx5-android) - 键盘布局参考
-- [MNN](https://github.com/alibaba/MNN) - 联想词预测、手写识别、纠错与语音识别的端侧推理引擎
+- [onnxruntime](https://github.com/microsoft/onnxruntime) - 联想词预测与语音识别的 ONNX 推理引擎
 
 ## 许可证
 

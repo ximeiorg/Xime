@@ -5,7 +5,7 @@
 <h1 align="center">Xime - Wubi / Pinyin Input Method for Android</h1>
 
 <p align="center">
-  <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.tr.md">Türkçe</a>
 </p>
 
 <p align="center">
@@ -170,7 +170,7 @@ Core rules:
 - [Rime](https://rime.im/) - Input method engine
 - [Trime](https://github.com/osfans/trime) - Configuration reference
 - [fcitx5-android](https://github.com/fcitx5-android/fcitx5-android) - Keyboard layout reference
-- [MNN](https://github.com/alibaba/MNN) - On-device inference engine for predictive text, handwriting, correction and speech recognition models
+- [onnxruntime](https://github.com/microsoft/onnxruntime) - ONNX inference runtime for predictive text and speech recognition models
 
 ## License
 
