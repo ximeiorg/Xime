@@ -118,6 +118,13 @@ fun KeyboardView(
      * 此处只覆盖没有经过按键回调链路的点击交互，宿主按按键振动同款语义实现。
      */
     onHapticFeedback: (() -> Unit)? = null,
+    /**
+     * 快捷发送表单高度（dp）：由服务层按可用空间算出（`KeyboardHostFit.fitOverlayPanelHeightDp`），
+     * 必须与实际撑高的容器高度一致，否则键盘被拉高/裁切。
+     */
+    quickSendFormHeightDp: Int = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+    /** 工具面板高度上限（dp）：服务层按剩余空间算出，与容器撑高同一个值。 */
+    toolPanelMaxHeightDp: Int = Int.MAX_VALUE,
 ) {
     val isShifted by viewModel.isShifted.collectAsStateWithLifecycle()
     val keyboardState by viewModel.keyboardState.collectAsStateWithLifecycle()
@@ -391,6 +398,7 @@ fun KeyboardView(
                     initialCode = state.quickSendEditingItemCode,
                     cardBgColor = keyBgColor,
                     editingItemId = state.quickSendEditingItemId,
+                    heightDp = quickSendFormHeightDp,
                     onClose = { text: String, code: String ->
                         android.util.Log.d("QuickSendForm", "onClose: textLen=${text.length}, editingId=${state.quickSendEditingItemId}, showForm=${state.showQuickSendForm}")
                         if (text.isNotBlank()) {
@@ -421,6 +429,7 @@ fun KeyboardView(
                     isLoading = state.toolPanelLoading,
                     initialText = state.toolPanelPrefillText,
                     controls = state.toolPanelUiNodes,
+                    maxHeightDp = toolPanelMaxHeightDp,
                     backgroundColor = Color.Transparent,
                     textColor = keyTextColor,
                     accentColor = accentColor,
