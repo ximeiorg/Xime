@@ -206,10 +206,20 @@ if(EXISTS "${MNN_SOURCE_DIR}/CMakeLists.txt")
     )
     target_link_options(mnn_jni PRIVATE "-Wl,-z,max-page-size=16384")
 else()
-    message(WARNING "MNN source not found at ${MNN_SOURCE_DIR}, prediction stays on ONNX Runtime")
+    message(WARNING "MNN source not found at ${MNN_SOURCE_DIR}: mnn_jni 不产出，联想/手写走纯 Kotlin 兜底")
 endif()
 
 # 离线语音识别（zipformer2）：已集成进主版本，始终编译
+# ASR 的源码直接 include MNN 头文件并链接 MNN target，缺源码时下面 add_library 会
+# 编译失败；但更常见的是子模块在 configure 之后才初始化，导致 MNN target 从未创建，
+# 于是链接期只报一句 "unable to find library -lMNN"。这里提前失败，把原因说清楚。
+if(NOT EXISTS "${MNN_SOURCE_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+        "MNN 源码缺失（${MNN_SOURCE_DIR}），ASR 依赖它。"
+        "请先执行 `git submodule update --init --recursive app/src/main/jni/MNN`，"
+        "然后重新 configure（改动本文件或删除 app/.cxx 触发）。")
+endif()
+
 set(ASR_SRC_DIR "${CMAKE_SOURCE_DIR}")
 set(KNF_ROOT "${ASR_SRC_DIR}/third_party/knf")
 set(KNF_LOCAL_DIR "${KNF_ROOT}/kaldi-native-fbank-1.22.3")
