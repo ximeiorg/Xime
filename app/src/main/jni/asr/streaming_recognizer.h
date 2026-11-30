@@ -9,8 +9,6 @@
 #include <string>
 #include <vector>
 
-#include <onnxruntime_cxx_api.h>
-
 #include "feature_extractor.h"
 #include "zipformer2_model.h"
 
@@ -47,10 +45,10 @@ class StreamingRecognizer {
   std::unique_ptr<FeatureExtractor> feat_;
 
   std::vector<int64_t> tokens_;
-  Ort::Value decoder_out_;
+  Tensor decoder_out_;
   bool has_decoder_out_ = false;
 
-  std::vector<Ort::Value> states_;
+  std::vector<Tensor> states_;
 
   int32_t processed_frames_ = 0;
   int32_t chunk_size_ = 0;

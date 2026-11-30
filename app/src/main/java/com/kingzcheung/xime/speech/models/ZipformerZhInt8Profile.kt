@@ -11,7 +11,7 @@ val ZipformerZhInt8Profile = AsrModelProfile(
     language = "zh",
     size = "132.63MB",
     downloadUrl = "https://www.modelscope.cn/models/bikeand/asr/resolve/master/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2",
-    encoderFile = "encoder.int8.onnx",
-    decoderFile = "decoder.onnx",
-    joinerFile = "joiner.int8.onnx",
+    encoderFile = "encoder.mnn",
+    decoderFile = "decoder.mnn",
+    joinerFile = "joiner.mnn",
 )

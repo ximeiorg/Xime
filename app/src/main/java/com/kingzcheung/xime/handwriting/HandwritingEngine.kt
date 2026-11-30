@@ -40,13 +40,15 @@ object HandwritingEngine {
         val modelDir = ModelStorage.getModelDir(ctx, "ochwpro")
         // 兼容旧版：旧版手写模型在 filesDir 根目录
         ModelStorage.migrateLegacyForModel(ctx, "ochwpro")
-        val modelFile = File(modelDir, "ochwpro.onnx")
+        val modelFile = File(modelDir, ModelStorage.HANDWRITING_MODEL_FILE)
         val charIndexFile = File(modelDir, "char_index.json")
 
         if (!modelFile.exists() || !charIndexFile.exists()) {
             Log.w(TAG, "Model files not found: $modelFile, $charIndexFile")
             return false
         }
+        // 旧版 ONNX 权重已废弃：MNN 权重就位后清掉
+        ModelStorage.removeObsoleteFiles(ctx, "ochwpro")
 
         try {
             val client = InferenceClient(ctx)
@@ -95,7 +97,7 @@ object HandwritingEngine {
     fun hasModel(context: Context): Boolean {
         ModelStorage.migrateLegacyForModel(context, "ochwpro")
         val modelDir = ModelStorage.getModelDir(context, "ochwpro")
-        return File(modelDir, "ochwpro.onnx").exists() && File(modelDir, "char_index.json").exists()
+        return File(modelDir, ModelStorage.HANDWRITING_MODEL_FILE).exists() && File(modelDir, "char_index.json").exists()
     }
 
     fun predict(

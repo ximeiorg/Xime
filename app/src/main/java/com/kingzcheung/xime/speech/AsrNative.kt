@@ -26,4 +26,10 @@ object AsrNative {
     external fun nativeFinalize(handle: Long): String
 
     external fun nativeRelease(handle: Long)
+
+    /** 0=CPU 1=OpenCL；必须在 [nativeCreate] 之前设置 */
+    external fun nativeSetBackend(type: Int)
+
+    /** 实际生效的后端（GPU 不可用时回落 0） */
+    external fun nativeGetBackend(): Int
 }

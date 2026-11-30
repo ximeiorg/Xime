@@ -18,7 +18,9 @@ import java.util.concurrent.TimeUnit
 object ModelIndexLoader {
 
     private const val TAG = "ModelIndexLoader"
-    private const val MODELS_INDEX_PATH = "models/index.yaml"
+    // 模型索引与旧版分离：老客户端仍读 models/index.yaml（ONNX 权重），
+    // 从 MNN 版本起改读 models/mnn/index.yaml，避免老版本下载到 .mnn 模型。
+    private const val MODELS_INDEX_PATH = "models/mnn/index.yaml"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)

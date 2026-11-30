@@ -69,7 +69,20 @@ Java_com_kingzcheung_xime_speech_AsrNative_nativeCreate(JNIEnv *env, jobject,
     }
   }
   holder->rec->Reset();
+  LOGE("nativeCreate: backend=%s", xime_asr::BackendUsed() == 1 ? "opencl" : "cpu");
   return reinterpret_cast<jlong>(holder);
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_speech_AsrNative_nativeSetBackend(JNIEnv * /*env*/,
+                                                            jobject, jint type) {
+  xime_asr::SetBackendType(type);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_kingzcheung_xime_speech_AsrNative_nativeGetBackend(JNIEnv * /*env*/,
+                                                            jobject) {
+  return xime_asr::BackendUsed();
 }
 
 JNIEXPORT void JNICALL

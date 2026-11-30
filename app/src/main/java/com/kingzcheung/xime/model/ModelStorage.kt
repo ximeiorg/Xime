@@ -15,6 +15,38 @@ import java.io.File
  */
 object ModelStorage {
 
+    /** 联想词模型文件名（MNN 格式，由 ONNX fp32 权重转换而来） */
+    const val PREDICTION_MODEL_FILE = "model.mnn"
+
+    /** 手写识别模型文件名（MNN 格式） */
+    const val HANDWRITING_MODEL_FILE = "ochwpro.mnn"
+
+    /**
+     * 迁移到 MNN 后不再使用的旧权重。
+     * requiredNewFile 是"新权重就位"的判据，只有它存在才允许删旧文件，避免误删用户唯一可用的模型。
+     */
+    private data class ObsoleteSpec(val requiredNewFile: String, val obsolete: List<String>)
+
+    private val OBSOLETE_SPECS: Map<String, ObsoleteSpec> = mapOf(
+        "predictive-text-small" to ObsoleteSpec(
+            PREDICTION_MODEL_FILE, listOf("model_int8_dynamic.onnx")
+        ),
+        "predictive-text-base" to ObsoleteSpec(
+            PREDICTION_MODEL_FILE, listOf("model_int8_dynamic.onnx")
+        ),
+        "ochwpro" to ObsoleteSpec(
+            HANDWRITING_MODEL_FILE, listOf("ochwpro.onnx")
+        ),
+        // ASR：旧版 int8 ONNX 三件套（约 167MB），新权重是 encoder.mnn
+        "zipformer-zh-int8" to ObsoleteSpec(
+            "encoder.mnn", listOf("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx")
+        ),
+        "x-asr-480ms-zh-en-punct-int8" to ObsoleteSpec(
+            "encoder.mnn", listOf("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx")
+        ),
+    )
+
+
     private const val TAG = "ModelStorage"
 
     /** 统一根目录：filesDir/models/ */
@@ -50,6 +82,38 @@ object ModelStorage {
      * 联想模型（predictive-text-small）旧路径在 filesDir 根目录，仅迁移其两个模型文件，
      * 避免误移 rime 等其他数据。
      */
+    /**
+     * 纯逻辑：给定目录里现存的文件名与"新权重是否就位"，返回应当删除的废弃文件。
+     * 新权重不齐时一律不删，避免把用户唯一可用的模型删掉。
+     */
+    internal fun obsoleteToDelete(
+        modelId: String,
+        present: Set<String>,
+        newModelPresent: Boolean
+    ): List<String> {
+        if (!newModelPresent) return emptyList()
+        return OBSOLETE_SPECS[modelId]?.obsolete.orEmpty().filter { it in present }
+    }
+
+    /** 新权重就位后清理废弃的旧权重文件，返回释放的字节数。 */
+    fun removeObsoleteFiles(context: Context, modelId: String): Long {
+        val dir = getModelDir(context, modelId)
+        val spec = OBSOLETE_SPECS[modelId] ?: return 0L
+        val newModelPresent = File(dir, spec.requiredNewFile).exists()
+        if (!newModelPresent) return 0L
+        val present = dir.listFiles()?.filter { it.isFile }?.map { it.name }?.toSet().orEmpty()
+        var freed = 0L
+        for (name in obsoleteToDelete(modelId, present, true)) {
+            val f = File(dir, name)
+            val size = f.length()
+            if (f.delete()) {
+                freed += size
+                FileLogger.i(TAG, "Removed obsolete model file: $name (${size / 1048576}MB)")
+            }
+        }
+        return freed
+    }
+
     fun migrateLegacyForModel(context: Context, modelId: String): Boolean {
         // 旧版联想 small 与手写模型直接放在 filesDir 根目录，仅迁移其专属文件，避免误移其他数据
         if (modelId == "predictive-text-small") {

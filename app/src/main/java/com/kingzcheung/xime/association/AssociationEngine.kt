@@ -18,8 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
-object OnnxAssociationEngine {
-    private const val TAG = "OnnxAssociationEngine"
+object AssociationEngine {
+    private const val TAG = "AssociationEngine"
 
     @Volatile
     private var isInitialized = false
@@ -49,18 +49,20 @@ object OnnxAssociationEngine {
             // 兼容旧版：把旧路径模型迁移到统一目录
             ModelStorage.migrateLegacyForModel(context, modelId)
 
-            val filesToCheck = listOf("vocab.json", "model_int8_dynamic.onnx")
-            for (fileName in filesToCheck) {
-                val file = File(modelDir, fileName)
-                if (!file.exists()) {
-                    FileLogger.e(TAG, "$fileName not found at ${file.absolutePath}")
-                    return false
-                }
-                FileLogger.d(TAG, "$fileName exists: ${file.length()} bytes")
+            val vocabFile = File(modelDir, "vocab.json")
+            if (!vocabFile.exists()) {
+                FileLogger.e(TAG, "vocab.json not found at ${vocabFile.absolutePath}")
+                return false
             }
 
-            val modelFile = File(modelDir, "model_int8_dynamic.onnx")
-            val vocabFile = File(modelDir, "vocab.json")
+            val modelFile = File(modelDir, ModelStorage.PREDICTION_MODEL_FILE)
+            // 旧版 ONNX 权重已废弃：新权重就位后清掉，避免升级后白占磁盘
+            ModelStorage.removeObsoleteFiles(context, modelId)
+            if (!modelFile.exists()) {
+                FileLogger.e(TAG, "prediction model not found in ${modelDir.absolutePath}")
+                return false
+            }
+            FileLogger.d(TAG, "vocab.json exists: ${vocabFile.length()} bytes")
             FileLogger.d(TAG, "Using model: ${modelFile.name} (${modelFile.length()} bytes)")
 
             val client = InferenceClient(context)

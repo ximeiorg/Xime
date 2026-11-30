@@ -51,18 +51,13 @@ jobs:
           cmake --version | head -1
           ninja --version
 
-      - name: Cache native deps
-        uses: actions/cache@v6
-        with:
-          path: |
-            app/src/main/jni/onnxruntime
-            app/src/main/jniLibs/**/libonnxruntime.so
-          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
-          restore-keys: |
-            native-${{ runner.os }}-
-
-      - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon --refresh-dependencies
+      - name: Verify MNN submodule
+        # 推理后端已改为源码内嵌的 MNN 子模块（不再下载预编译的 ONNX Runtime）
+        run: |
+          if [ ! -f app/src/main/jni/MNN/CMakeLists.txt ]; then
+            echo "::error::MNN 子模块缺失：checkout 必须带 submodules: recursive"
+            exit 1
+          fi
 
       - name: Cache CMake build
         uses: actions/cache@v6

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.kingzcheung.xime.model.ModelStorage
 import com.kingzcheung.xime.speech.AsrModelManager
 import com.kingzcheung.xime.speech.AsrNative
 import com.kingzcheung.xime.util.FileLogger
@@ -188,12 +189,17 @@ class AsrInferenceService : Service() {
     private fun createAsrHandle(modelDir: String): Long {
         return try {
             val dir = File(modelDir)
+            // 旧版 ONNX 权重（三件套约 167MB）在 MNN 权重就位后清掉
+            ModelStorage.removeObsoleteFiles(this, dir.name)
             val info = AsrModelManager(this).getModelInfo(dir.name)
             val encoder = File(dir, info.encoderFile)
             val decoder = File(dir, info.decoderFile)
             val joiner = File(dir, info.joinerFile)
             val tokens = File(dir, "tokens.txt")
-            if (!encoder.exists() || !decoder.exists() || !joiner.exists() || !tokens.exists()) {
+            val encoderMeta = File(dir, "${info.encoderFile}.meta")
+            if (!encoder.exists() || !decoder.exists() || !joiner.exists() ||
+                !tokens.exists() || !encoderMeta.exists()
+            ) {
                 Log.e(TAG, "ASR model files incomplete in $modelDir")
                 return 0L
             }
