@@ -24,8 +24,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.kingzcheung.xime.service.QuickSendFormCodeEditTextHolder
 import com.kingzcheung.xime.service.QuickSendFormEditTextHolder
 
-private val QUICK_SEND_FORM_HEIGHT = 200
-
 @Composable
 fun QuickSendFormArea(
     backgroundColor: Color,
@@ -36,6 +34,8 @@ fun QuickSendFormArea(
     initialCode: String = "",
     cardBgColor: Color,
     editingItemId: Long? = null,
+    /** 面板高度：由服务层按可用空间算出（见 KeyboardHostFit.fitOverlayPanelHeightDp）。 */
+    heightDp: Int = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
     onClose: (text: String, code: String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
     onCodeFocusChange: (Boolean) -> Unit,
@@ -49,7 +49,7 @@ fun QuickSendFormArea(
     val title = if (editingItemId != null) tr(R.string.s_bianjikuaijiefasong) else tr(R.string.s_tianjiakuaijiefasong)
 
     CandidateBarOverlayPanel(
-        heightDp = QUICK_SEND_FORM_HEIGHT,
+        heightDp = heightDp,
         backgroundColor = backgroundColor,
         cardBgColor = cardBgColor,
         closeButtonBg = closeButtonBg,

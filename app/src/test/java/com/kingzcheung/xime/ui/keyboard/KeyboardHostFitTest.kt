@@ -90,26 +90,142 @@ class KeyboardHostFitTest {
 
     @Test
     fun `self-sized blur window is not treated as host budget`() {
+        // 模糊态窗口被显式设成内容高度，承载区实测值等于窗口高度 → 自撑，不能当宿主预算
         assertTrue(
             KeyboardHostFit.isSelfSizedWindowHeight(
-                hostHeightPx = 1068,
-                contentHeightPx = 1068,
-                requestedWindowHeightPx = 1068,
+                hostHeightPx = 1246,
+                requestedWindowHeightPx = 1246,
+            )
+        )
+        // 未设置窗口高度（MATCH_PARENT = -1）或承载区未测得 → 不是自撑，照常更新预算
+        assertFalse(
+            KeyboardHostFit.isSelfSizedWindowHeight(
+                hostHeightPx = 2659,
+                requestedWindowHeightPx = -1,
             )
         )
         assertFalse(
             KeyboardHostFit.isSelfSizedWindowHeight(
-                hostHeightPx = 2412,
-                contentHeightPx = 1068,
-                requestedWindowHeightPx = 1068,
+                hostHeightPx = 0,
+                requestedWindowHeightPx = 0,
             )
         )
-        assertFalse(
-            KeyboardHostFit.isSelfSizedWindowHeight(
-                hostHeightPx = 1068,
-                contentHeightPx = 0,
-                requestedWindowHeightPx = 1068,
-            )
+    }
+
+    @Test
+    fun `treating our own window as host budget freezes a squashed keyboard`() {
+        // 回归（真机 1272×2800 / density 3.5）：快捷发送面板打开后窗口只剩 356dp，
+        // 若把这个窗口高度当成承载区，预算 = 356 - 18 - 200 = 138dp 恰好等于当前键盘本体
+        // → 键盘恒为 138dp，三行按键被裁切且永远长不回 280dp（自指预算的不动点）。
+        assertEquals(
+            138,
+            KeyboardHostFit.fitContentHeightDp(
+                requestedDp = 280,
+                hostHeightDp = 356,
+                reservedDp = 18,
+                extraPanelDp = 200,
+            ),
+        )
+        // 换成真实承载区（整屏 759dp）：面板照样撑高，键盘本体保 280dp
+        assertEquals(
+            280,
+            KeyboardHostFit.fitContentHeightDp(
+                requestedDp = 280,
+                hostHeightDp = 759,
+                reservedDp = 18,
+                extraPanelDp = 200,
+            ),
+        )
+    }
+
+    @Test
+    fun `quick send panel shrinks first and leaves the keyboard untouched`() {
+        // 竖屏 1272×2800 / density 3.5：承载区 760dp、键盘 316dp、留白 18dp
+        assertEquals(
+            KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+            KeyboardHostFit.fitOverlayPanelHeightDp(
+                preferredDp = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+                hostHeightDp = 760,
+                requestedKeyboardDp = 316,
+                reservedDp = 18,
+            ),
+        )
+        // 横屏手机（同一台机器转过来）：承载区 363dp、键盘 200dp、留白 16dp
+        // 剩 147dp 给面板 → 面板降高，键盘本体一分不让
+        val landscapePanel = KeyboardHostFit.fitOverlayPanelHeightDp(
+            preferredDp = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+            hostHeightDp = 363,
+            requestedKeyboardDp = 200,
+            reservedDp = 16,
+        )
+        assertEquals(147, landscapePanel)
+        assertEquals(
+            200,
+            KeyboardHostFit.fitContentHeightDp(
+                requestedDp = 200,
+                hostHeightDp = 363,
+                reservedDp = 16,
+                extraPanelDp = landscapePanel,
+            ),
+        )
+        // 平板横屏空间富余：照旧拿满 200dp，不因方向被砍
+        assertEquals(
+            KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+            KeyboardHostFit.fitOverlayPanelHeightDp(
+                preferredDp = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+                hostHeightDp = 700,
+                requestedKeyboardDp = 280,
+                reservedDp = 18,
+            ),
+        )
+    }
+
+    @Test
+    fun `panel never steals height from the keyboard even when there is none`() {
+        // 硬规则：面板可以矮到不可用（甚至 0），键盘本体恒等于期望高度。
+        // 极窄：承载区 300dp、键盘 200dp、留白 16dp → 剩 84dp 全给面板
+        val tightPanel = KeyboardHostFit.fitOverlayPanelHeightDp(
+            preferredDp = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+            hostHeightDp = 300,
+            requestedKeyboardDp = 200,
+            reservedDp = 16,
+        )
+        assertEquals(84, tightPanel)
+        assertEquals(
+            200,
+            KeyboardHostFit.fitContentHeightDp(
+                requestedDp = 200,
+                hostHeightDp = 300,
+                reservedDp = 16,
+                extraPanelDp = tightPanel,
+            ),
+        )
+        // 一点空间都没有：面板 0dp，键盘仍然 200dp
+        val noSpacePanel = KeyboardHostFit.fitOverlayPanelHeightDp(
+            preferredDp = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+            hostHeightDp = 216,
+            requestedKeyboardDp = 200,
+            reservedDp = 16,
+        )
+        assertEquals(0, noSpacePanel)
+        assertEquals(
+            200,
+            KeyboardHostFit.fitContentHeightDp(
+                requestedDp = 200,
+                hostHeightDp = 216,
+                reservedDp = 16,
+                extraPanelDp = noSpacePanel,
+            ),
+        )
+        // 承载区未测得 → 不压缩面板，也不压键盘
+        assertEquals(
+            KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+            KeyboardHostFit.fitOverlayPanelHeightDp(
+                preferredDp = KeyboardHostFit.QUICK_SEND_FORM_HEIGHT_DP,
+                hostHeightDp = 0,
+                requestedKeyboardDp = 316,
+                reservedDp = 18,
+            ),
         )
     }
 

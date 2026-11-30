@@ -115,6 +115,8 @@ fun ToolPanel(
     onFocusChange: (Boolean) -> Unit,
     onFieldInput: (key: String, value: String) -> Unit = { _, _ -> },
     onPanelAction: (actionId: String) -> Unit = {},
+    /** 高度上限：宿主按"键盘装下之后的剩余空间"算出，键盘永不为面板让高度。 */
+    maxHeightDp: Int = Int.MAX_VALUE,
     modifier: Modifier = Modifier,
 ) {
     val closeButtonBg = lerp(
@@ -125,7 +127,7 @@ fun ToolPanel(
     val visibleControls = remember(controls) { filterDirectPanelNodes(controls ?: emptyList()) }
 
     CandidateBarOverlayPanel(
-        heightDp = toolPanelHeightDp(visibleControls.isNotEmpty()),
+        heightDp = minOf(toolPanelHeightDp(visibleControls.isNotEmpty()), maxHeightDp).coerceAtLeast(0),
         backgroundColor = backgroundColor,
         cardBgColor = cardBgColor,
         closeButtonBg = closeButtonBg,
