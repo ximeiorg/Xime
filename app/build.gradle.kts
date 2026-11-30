@@ -77,6 +77,9 @@ android {
                 } else {
                     keystoreProperties.getProperty("keyBase64")?.let { keyBase64 ->
                         val ks = File(layout.buildDirectory.get().asFile, "release-keystore.jks")
+                        // 干净仓库（CI 首次 checkout）里 app/build 还不存在，
+                        // 直接写入会抛 FileNotFoundException，构建在配置阶段就失败。
+                        ks.parentFile?.mkdirs()
                         ks.writeBytes(Base64.getDecoder().decode(keyBase64.replace("\n", "").trim()))
                         ks
                     }
