@@ -24,3 +24,8 @@
 [submodule "third_party/libximep2p"]
 	path = third_party/libximep2p
 	url = https://github.com/ximeiorg/libximep2p.git
+[submodule "app/src/main/jni/MNN"]
+	shallow = true
+	ignore = untracked
+	path = app/src/main/jni/MNN
+	url = https://github.com/alibaba/MNN

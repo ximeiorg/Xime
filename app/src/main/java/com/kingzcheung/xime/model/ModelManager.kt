@@ -24,7 +24,7 @@ object ModelManager {
         FileLogger.i(TAG, "ModelManager initialized")
     }
 
-    /** 模型清单完全来自远程 index（xime_index.base_urls 指向的 models/index.yaml）。
+    /** 模型清单完全来自远程 index（xime_index.base_urls 指向的 models/mnn/index.yaml）。
      *  以 StateFlow 内的不可变列表为唯一状态源：读方拿到的是发布时的快照，
      *  与后续刷新互不干扰（历史上共享可变列表曾被遍历方并发 clear/addAll，
      *  连点刷新触发 ConcurrentModificationException 闪退）。 */

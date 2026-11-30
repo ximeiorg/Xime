@@ -106,8 +106,7 @@ std::vector<std::string> LoadSymbolTable(const std::string &path) {
 }  // namespace
 
 StreamingRecognizer::StreamingRecognizer(const AsrModelPaths &paths,
-                                         const std::string &tokens_path)
-    : decoder_out_(nullptr) {
+                                         const std::string &tokens_path) {
   try {
     model_ = std::make_unique<Zipformer2Model>(paths);
     id2sym_ = LoadSymbolTable(tokens_path);
@@ -128,11 +127,10 @@ void StreamingRecognizer::Reset() {
                                                  ? FeatureExtractor::Type::kWhisper
                                                  : FeatureExtractor::Type::kFbank);
   feat_->AcceptWaveform(nullptr, 0);  // no-op, ensure init
-  model_->SetFeatureDim(feature_dim_);
   states_ = model_->GetEncoderInitStates();
 
   tokens_.assign(context_size_, 0);  // initial context: all blank (icefall)
-  decoder_out_ = Ort::Value{nullptr};
+  decoder_out_ = Tensor{};
   has_decoder_out_ = false;
   processed_frames_ = 0;
 }
@@ -205,21 +203,13 @@ void StreamingRecognizer::DecodeOneChunk() {
       std::copy(f, f + dim, x.data() + j * dim);
     }
   }
-  std::array<int64_t, 3> x_shape{1, chunk_size_, dim};
-  auto mem = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
-  Ort::Value x_ort = Ort::Value::CreateTensor(
-      mem, x.data(), x.size(), x_shape.data(), x_shape.size());
+  Tensor features;
+  features.shape = {1, chunk_size_, dim};
+  features.f32 = std::move(x);
 
-  // sherpa passes a dummy value here; zipformer2 ignores processed_frames.
-  std::array<int64_t, 1> pf_shape{1};
-  int64_t pf = 0;
-  Ort::Value pf_ort =
-      Ort::Value::CreateTensor(mem, &pf, 1, pf_shape.data(), pf_shape.size());
-
-  auto pair = model_->RunEncoder(std::move(x_ort), std::move(states_),
-                                 std::move(pf_ort));
+  auto pair = model_->RunEncoder(features, states_);
   states_ = std::move(pair.second);
-  Ort::Value encoder_out = std::move(pair.first);
+  Tensor encoder_out = std::move(pair.first);
 
   // Greedy decode.
   if (!has_decoder_out_) {
@@ -227,37 +217,33 @@ void StreamingRecognizer::DecodeOneChunk() {
     has_decoder_out_ = true;
   }
 
-  auto shape = encoder_out.GetTensorTypeAndShapeInfo().GetShape();
+  const auto &shape = encoder_out.shape;
   const int32_t num_frames = static_cast<int32_t>(shape[1]);
   const int32_t joiner_dim = static_cast<int32_t>(shape[2]);
   const int64_t vocab_size = model_->VocabSize();
   const int64_t unk_id = UnkId();
 
-  auto dec_shape = decoder_out_.GetTensorTypeAndShapeInfo().GetShape();
-  const int64_t dec_dim = dec_shape[1];
+  const int64_t dec_dim = decoder_out_.shape[1];
 
-  const float *enc_data = encoder_out.GetTensorData<float>();
-  auto mem2 = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
+  const float *enc_data = encoder_out.data();
   for (int32_t t = 0; t < num_frames; ++t) {
-    std::array<int64_t, 2> f_shape{1, joiner_dim};
-    Ort::Value cur_enc = Ort::Value::CreateTensor<float>(
-        mem2, const_cast<float *>(enc_data + t * joiner_dim), joiner_dim,
-        f_shape.data(), f_shape.size());
+    Tensor cur_enc;
+    cur_enc.shape = {1, joiner_dim};
+    cur_enc.f32.assign(enc_data + t * joiner_dim,
+                       enc_data + t * joiner_dim + joiner_dim);
 
-    // Re-fetch decoder_out each frame: it is replaced whenever a token is
-    // emitted, so caching the pointer would leave a dangling reference.
-    const float *dec_data = decoder_out_.GetTensorData<float>();
-    std::array<int64_t, 2> d_shape{1, dec_dim};
-    Ort::Value dec_view = Ort::Value::CreateTensor<float>(
-        mem2, const_cast<float *>(dec_data), dec_dim, d_shape.data(),
-        d_shape.size());
+    // decoder_out_ 在出词后会被替换，这里按当前值拷一份视图
+    Tensor dec_view;
+    dec_view.shape = {1, dec_dim};
+    dec_view.f32 = decoder_out_.f32;
 
-    Ort::Value logit =
-        model_->RunJoiner(std::move(cur_enc), std::move(dec_view));
-    const float *p = logit.GetTensorData<float>();
+    Tensor logit = model_->RunJoiner(cur_enc, dec_view);
+    const float *p = logit.data();
+    const int64_t logit_dim = logit.Numel();
+    const int64_t limit = (vocab_size > 0 && vocab_size < logit_dim) ? vocab_size : logit_dim;
     int64_t y = 0;
     float best = p[0];
-    for (int64_t i = 1; i < vocab_size; ++i) {
+    for (int64_t i = 1; i < limit; ++i) {
       if (p[i] > best) {
         best = p[i];
         y = i;

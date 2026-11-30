@@ -182,7 +182,7 @@ git submodule update --init --recursive
 - [Rime](https://rime.im/) - 中州韻輸入法引擎
 - [Trime](https://github.com/osfans/trime) - 同文輸入法，設定參考
 - [fcitx5-android](https://github.com/fcitx5-android/fcitx5-android) - 鍵盤佈局參考
-- [onnxruntime](https://github.com/microsoft/onnxruntime) - 聯想詞預測與語音辨識的 ONNX 推論引擎
+- [MNN](https://github.com/alibaba/MNN) - 聯想詞預測、手寫辨識、糾錯與語音辨識的端側推論引擎
 
 ## 授權條款
 

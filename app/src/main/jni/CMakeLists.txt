@@ -161,61 +161,53 @@ include(Rime)
 # 编译 JNI 库
 add_subdirectory(librime_jni)
 
-# ONNX Runtime JNI 库
-set(ONNXRUNTIME_DIR "${CMAKE_SOURCE_DIR}/onnxruntime")
+# MNN：联想词预测推理（迁移期与 ONNX Runtime 并存，迁移完成后可下线 ORT 的联想法）
+# MNN 以源码内嵌（app/src/main/jni/MNN），只编译 CPU 后端的最小集合。
+set(MNN_SOURCE_DIR "${CMAKE_SOURCE_DIR}/MNN")
+if(EXISTS "${MNN_SOURCE_DIR}/CMakeLists.txt")
+    set(MNN_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(MNN_SEP_BUILD OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_CONVERTER OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_DEMO OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_TRAIN OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_QUANTOOLS OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_BENCHMARK OFF CACHE BOOL "" FORCE)
+    set(MNN_BUILD_LLM OFF CACHE BOOL "" FORCE)
+    # OpenCL（GPU）：默认关闭。实测三个模型 GPU 都更慢（联想 1.6→3.6ms、
+    # 手写 2.3→4.2ms、ASR encoder 18→900ms），且每个 .so 多 2.5MB、手写建 session
+    # 多 1.8s（OpenCL kernel 编译）。想复测把下面改成 ON（还需 AndroidManifest 里的
+    # uses-native-library 才能 dlopen 厂商 libOpenCL.so），后端开关见 mnn_backend.h。
+    set(MNN_OPENCL OFF CACHE BOOL "" FORCE)
+    set(MNN_VULKAN OFF CACHE BOOL "" FORCE)
+    set(MNN_USE_SSE OFF CACHE BOOL "" FORCE)
+    set(MNN_LOW_MEMORY ON CACHE BOOL "" FORCE)
+    set(MNN_JNI OFF CACHE BOOL "" FORCE)
+    # 官方 Android 建议：ARM82 开（precision=Low 时在 ARMv8.2+ 启用 fp16），日志走 logcat，
+    # bf16 不启用（本模型用不上，且会让包体变大）
+    set(MNN_ARM82 ON CACHE BOOL "" FORCE)
+    set(MNN_USE_LOGCAT ON CACHE BOOL "" FORCE)
+    set(MNN_SUPPORT_BF16 OFF CACHE BOOL "" FORCE)
+    add_subdirectory(MNN MNN_build)
 
-add_library(onnxruntime SHARED IMPORTED)
-set_target_properties(onnxruntime PROPERTIES
-    IMPORTED_LOCATION "${ONNXRUNTIME_DIR}/lib/${ANDROID_ABI}/libonnxruntime.so"
-    INTERFACE_INCLUDE_DIRECTORIES "${ONNXRUNTIME_DIR}/include"
-)
-
-add_library(onnx_env SHARED
-    onnx_env.cc
-    onnx_env.h
-)
-
-target_include_directories(onnx_env PRIVATE
-    ${ONNXRUNTIME_DIR}/include
-)
-
-target_link_libraries(onnx_env
-    onnxruntime
-    log
-)
-
-add_library(onnx_jni SHARED
-    onnx_jni.cc
-)
-
-target_include_directories(onnx_jni PRIVATE
-    ${ONNXRUNTIME_DIR}/include
-)
-
-target_link_libraries(onnx_jni
-    onnx_env
-    onnxruntime
-    log
-)
-
-target_link_options(onnx_jni PRIVATE "-Wl,-z,max-page-size=16384")
-
-# Handwriting ONNX JNI 库
-add_library(handwriting_jni SHARED
-    handwriting_jni.cc
-)
-
-target_include_directories(handwriting_jni PRIVATE
-    ${ONNXRUNTIME_DIR}/include
-)
-
-target_link_libraries(handwriting_jni
-    onnx_env
-    onnxruntime
-    log
-)
-
-target_link_options(handwriting_jni PRIVATE "-Wl,-z,max-page-size=16384")
+    add_library(mnn_jni SHARED
+        mnn_jni.cc
+        mnn_handwriting_jni.cc
+        mnn_channel_api.cc
+    )
+    target_include_directories(mnn_jni PRIVATE
+        ${MNN_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    target_compile_definitions(mnn_jni PRIVATE "XIME_MNN_OPENCL=$<BOOL:${MNN_OPENCL}>")
+    target_link_libraries(mnn_jni
+        MNN
+        log
+    )
+    target_link_options(mnn_jni PRIVATE "-Wl,-z,max-page-size=16384")
+else()
+    message(WARNING "MNN source not found at ${MNN_SOURCE_DIR}, prediction stays on ONNX Runtime")
+endif()
 
 # 离线语音识别（zipformer2）：已集成进主版本，始终编译
 set(ASR_SRC_DIR "${CMAKE_SOURCE_DIR}")
@@ -227,17 +219,18 @@ add_subdirectory(${KNF_LOCAL_DIR} knf_build)
 add_library(asr_jni SHARED
     ${ASR_SRC_DIR}/asr/asr_jni.cc
     ${ASR_SRC_DIR}/asr/zipformer2_model.cc
+    ${ASR_SRC_DIR}/asr/tensor.cc
     ${ASR_SRC_DIR}/asr/feature_extractor.cc
     ${ASR_SRC_DIR}/asr/streaming_recognizer.cc
 )
 target_include_directories(asr_jni PRIVATE
-    ${ONNXRUNTIME_DIR}/include
+    ${MNN_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${KNF_LOCAL_DIR}
 )
+target_compile_definitions(asr_jni PRIVATE "XIME_MNN_OPENCL=$<BOOL:${MNN_OPENCL}>")
 target_link_libraries(asr_jni
-    onnxruntime
-    onnx_env
+    MNN
     kaldi-native-fbank-core
     log
 )

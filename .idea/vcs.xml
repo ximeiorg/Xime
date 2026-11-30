@@ -3,6 +3,7 @@
   <component name="VcsDirectoryMappings">
     <mapping directory="$PROJECT_DIR$" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/app/src/main/assets/rime" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/app/src/main/jni/MNN" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/app/src/main/jni/librime" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/app/src/main/jni/librime-lua" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/app/src/main/jni/librime-lua-deps" vcs="Git" />

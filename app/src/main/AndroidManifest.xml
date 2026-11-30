@@ -21,7 +21,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Xime"
         tools:targetApi="31">
-        
+
+        <!-- GPU 推理：MNN 的 OpenCL 后端运行时 dlopen 厂商的 libOpenCL.so。
+             /vendor/lib64 不在应用的默认命名空间里，必须声明 uses-native-library
+             （Android 12+ 生效；required=false，没有该库的设备照常安装并回落 CPU）。 -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
         <!-- 主Activity -->
         <activity
             android:name=".MainActivity"

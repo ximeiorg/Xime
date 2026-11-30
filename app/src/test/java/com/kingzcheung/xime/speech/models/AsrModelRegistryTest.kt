@@ -23,10 +23,11 @@ class AsrModelRegistryTest {
     fun `findById returns registered profile`() {
         val profile = AsrModelRegistry.findById("zipformer-zh-int8")
         assertNotNull(profile)
-        assertEquals("encoder.int8.onnx", profile!!.encoderFile)
-        assertEquals("decoder.onnx", profile.decoderFile)
-        assertEquals("joiner.int8.onnx", profile.joinerFile)
+        assertEquals("encoder.mnn", profile!!.encoderFile)
+        assertEquals("decoder.mnn", profile.decoderFile)
+        assertEquals("joiner.mnn", profile.joinerFile)
         assertEquals("tokens.txt", profile.tokensFile)
+        assertEquals("encoder.mnn.meta", profile.encoderMetaFile)
     }
 
     @Test
@@ -45,9 +46,9 @@ class AsrModelRegistryTest {
         val fallback = AsrModelRegistry.profileOrDefault("index-only-model")
         assertEquals("index-only-model", fallback.id)
         // 与旧版硬编码布局一致，保证索引先行、App 未更新时模型仍可加载
-        assertEquals("encoder.int8.onnx", fallback.encoderFile)
-        assertEquals("decoder.onnx", fallback.decoderFile)
-        assertEquals("joiner.int8.onnx", fallback.joinerFile)
+        assertEquals("encoder.mnn", fallback.encoderFile)
+        assertEquals("decoder.mnn", fallback.decoderFile)
+        assertEquals("joiner.mnn", fallback.joinerFile)
         assertEquals("tokens.txt", fallback.tokensFile)
     }
 
@@ -58,6 +59,7 @@ class AsrModelRegistryTest {
             assertTrue(profile.decoderFile.isNotBlank())
             assertTrue(profile.joinerFile.isNotBlank())
             assertTrue(profile.tokensFile.isNotBlank())
+            assertTrue(profile.encoderMetaFile.endsWith(".meta"))
             assertTrue(profile.downloadUrl.isNotBlank())
         }
     }
@@ -66,10 +68,11 @@ class AsrModelRegistryTest {
     fun `x-asr punct profile declares its package layout`() {
         val profile = AsrModelRegistry.findById("x-asr-480ms-zh-en-punct-int8")
         assertNotNull(profile)
-        assertEquals("encoder.int8.onnx", profile!!.encoderFile)
-        assertEquals("decoder.onnx", profile.decoderFile)
-        assertEquals("joiner.int8.onnx", profile.joinerFile)
+        assertEquals("encoder.mnn", profile!!.encoderFile)
+        assertEquals("decoder.mnn", profile.decoderFile)
+        assertEquals("joiner.mnn", profile.joinerFile)
         assertEquals("tokens.txt", profile.tokensFile)
+        assertEquals("encoder.mnn.meta", profile.encoderMetaFile)
         assertEquals("zh-en", profile.language)
         // 该包为带标点变体：词表含标点 token，描述须注明
         assertTrue(profile.description.contains("标点"))

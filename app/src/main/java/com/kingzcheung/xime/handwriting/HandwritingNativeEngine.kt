@@ -2,13 +2,14 @@ package com.kingzcheung.xime.handwriting
 
 import android.content.Context
 import android.util.Log
+import com.kingzcheung.xime.inference.MnnBackend
 import java.io.File
 
 object HandwritingNativeEngine {
     private const val TAG = "HandwritingNativeEngine"
 
     /**
-     * native 生命周期 Java 侧镜像。libhandwriting_jni.so 懒加载（首次 initialize
+     * native 生命周期 Java 侧镜像。libmnn_jni.so 懒加载（首次 initialize
      * 才装载），此前任何裸调 nativeIsInitialized/nativeRelease 都会抛
      * UnsatisfiedLinkError 炸掉 binder 线程（:inference 进程启动后首次
      * loadModel/isModelLoaded/unloadModel 即触发）。状态由 initialize/release
@@ -18,7 +19,7 @@ object HandwritingNativeEngine {
     private var nativeReady = false
 
     fun loadNativeLibrary(context: Context): Boolean {
-        val libsToLoad = listOf("libonnxruntime.so", "libhandwriting_jni.so")
+        val libsToLoad = listOf("libmnn_jni.so")
         for (libName in libsToLoad) {
             if (!loadSingleLibrary(context, libName)) {
                 Log.e(TAG, "Failed to load $libName")
@@ -56,8 +57,13 @@ object HandwritingNativeEngine {
         }
     }
 
-    fun initialize(context: Context, modelPath: String): Boolean {
+    fun initialize(
+        context: Context,
+        modelPath: String,
+        backend: Int = MnnBackend.CPU
+    ): Boolean {
         try {
+            nativeSetBackend(backend)
             nativeInitialize(modelPath)
             nativeReady = true
             return true
@@ -68,6 +74,7 @@ object HandwritingNativeEngine {
             return false
         }
         return try {
+            nativeSetBackend(backend)
             nativeReady = nativeInitialize(modelPath)
             nativeReady
     } catch (e: UnsatisfiedLinkError) {
@@ -104,7 +111,11 @@ object HandwritingNativeEngine {
         return nativeReady
     }
 
+    fun currentBackend(): Int = if (nativeReady) nativeGetBackend() else -1
+
     private external fun nativeInitialize(modelPath: String): Boolean
+    private external fun nativeSetBackend(type: Int)
+    private external fun nativeGetBackend(): Int
     private external fun nativePredict(strokeData: FloatArray, mask: ByteArray, topK: Int): Array<String>?
     private external fun nativeRelease()
     private external fun nativeIsInitialized(): Boolean

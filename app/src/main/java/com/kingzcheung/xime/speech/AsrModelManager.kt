@@ -49,7 +49,7 @@ class AsrModelManager(private val context: Context) {
             description: String = this.description,
             size: String = this.size,
             downloadUrl: String = this.downloadUrl,
-            files: List<String> = listOf(encoderFile, decoderFile, joinerFile, tokensFile)
+            files: List<String> = listOf(encoderFile, encoderMetaFile, decoderFile, joinerFile, tokensFile)
         ): AsrModelInfo = AsrModelInfo(
             id = id,
             name = name,
@@ -137,7 +137,7 @@ class AsrModelManager(private val context: Context) {
         val dir = ModelStorage.getModelDir(context, modelId)
         if (!dir.isDirectory) return false
         val info = getModelInfo(modelId)
-        return listOf(info.encoderFile, info.decoderFile, info.joinerFile, TOKENS_FILE)
+        return listOf(info.encoderFile, "${info.encoderFile}.meta", info.decoderFile, info.joinerFile, TOKENS_FILE)
             .all { name -> findFile(dir, name)?.let { it.exists() && it.length() > 0 } == true }
     }
 

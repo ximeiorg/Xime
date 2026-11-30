@@ -14,7 +14,7 @@ val XAsr480msZhEnPunctInt8Profile = AsrModelProfile(
     language = "zh-en",
     size = "133.90MB",
     downloadUrl = "https://www.modelscope.cn/models/adaada88/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8/resolve/master/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
-    encoderFile = "encoder.int8.onnx",
-    decoderFile = "decoder.onnx",
-    joinerFile = "joiner.int8.onnx",
+    encoderFile = "encoder.mnn",
+    decoderFile = "decoder.mnn",
+    joinerFile = "joiner.mnn",
 )
