@@ -149,8 +149,10 @@ private val shadowColorCache = HashMap<Color, Color>()
  * 已经比上限更透的颜色原样返回，不会二次压暗。
  */
 @androidx.compose.runtime.Composable
-internal fun glassFill(color: Color): Color {
-    val limit = LocalGlassKeyAlpha.current
+internal fun glassFill(color: Color): Color = clampKeyAlpha(color, LocalGlassKeyAlpha.current)
+
+/** [glassFill] 的纯函数版本：把不透明度压到 [limit] 以下（>=1 视为不限）。 */
+internal fun clampKeyAlpha(color: Color, limit: Float): Color {
     if (limit >= 0.99f) return color
     return if (color.alpha > limit) color.copy(alpha = limit) else color
 }
@@ -169,11 +171,42 @@ internal fun glassKeysEnabled(): Boolean {
  */
 internal fun keyShadowEnabled(shadowEnabled: Boolean): Boolean = shadowEnabled && !glassKeysEnabled()
 
-/** 按压反馈的键面填充：非玻璃态等价于原来的 `alpha 0.7`，玻璃态下把已封顶的 alpha 再压一档。 */
+/**
+ * 按压反馈的键面填充。
+ *
+ * 玻璃态不能靠调 alpha 做反馈：alpha 已被 [glassFill] 封顶，再往小调只会被夹回上限
+ * （键帽 62% 时按下写 70% 依然得 62%，九键主键曾因此完全没有反馈）；而且半透明键帽
+ * 透出的是背后的模糊画面，透明度变化本身也很难察觉。所以玻璃态改为压暗键面颜色，
+ * 与非玻璃态的 `KeyButton` 反馈保持一致。非玻璃态保留原来的半透明反馈。
+ */
 @androidx.compose.runtime.Composable
 internal fun glassFillPressed(color: Color, isPressed: Boolean): Color {
-    val fill = glassFill(color)
-    return if (isPressed) fill.copy(alpha = fill.alpha * 0.7f) else fill
+    val limit = LocalGlassKeyAlpha.current
+    return if (isPressed) pressedKeyFill(color, limit) else clampKeyAlpha(color, limit)
+}
+
+/** 玻璃态按压时键面压暗的比例。调大更明显，调小更含蓄。 */
+internal const val GLASS_PRESS_DARKEN = 0.3f
+
+/**
+ * 非玻璃态（普通主题）的按压反馈：把键面不透明度直接设为 70%。
+ *
+ * 这里是**绝对值**而不是乘 0.7：暗色主题的键帽本来就是 0x60FFFFFF（38% 白），
+ * 按下应该更实更亮（0.38 → 0.70），而不是更透。写成乘法会让暗色主题按下反而变暗。
+ */
+internal fun translucentPressFill(color: Color): Color = color.copy(alpha = 0.7f)
+
+/** [glassFillPressed] 的纯函数版本：玻璃态压暗键面，非玻璃态降低不透明度。 */
+internal fun pressedKeyFill(color: Color, limit: Float): Color {
+    val fill = clampKeyAlpha(color, limit)
+    if (limit >= 0.99f) return fill.copy(alpha = fill.alpha * 0.7f)
+    val keep = 1f - GLASS_PRESS_DARKEN
+    return Color(
+        red = (fill.red * keep).coerceIn(0f, 1f),
+        green = (fill.green * keep).coerceIn(0f, 1f),
+        blue = (fill.blue * keep).coerceIn(0f, 1f),
+        alpha = fill.alpha,
+    )
 }
 
 internal fun crispShadowColor(backgroundColor: Color): Color {
@@ -621,6 +654,8 @@ fun SwipeableKeyButton(
     }
     val keyCornerRadius = LocalKeyCornerRadius.current
     val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
+    // 玻璃键帽（key.alpha < 100）才需要换按压反馈方式，见 glassFillPressed
+    val glassLimit = LocalGlassKeyAlpha.current
     val keyLabelFontFamily = AppFonts.keyLabelFontFamily
     val keyFontFamily = AppFonts.keyFontFamily
 
@@ -887,11 +922,15 @@ fun SwipeableKeyButton(
             .then(shadowModifier)
             .clip(keyClipShape)
             .background(
-                glassFill(
-                    if (isPressed) backgroundColor.copy(alpha = 0.7f)
-                    else if (isHighlighted) backgroundColor.copy(alpha = 0.8f)
-                    else backgroundColor
-                )
+                if (isPressed && glassLimit < 0.99f) {
+                    pressedKeyFill(backgroundColor, glassLimit)
+                } else {
+                    glassFill(
+                        if (isPressed) translucentPressFill(backgroundColor)
+                        else if (isHighlighted) backgroundColor.copy(alpha = 0.8f)
+                        else backgroundColor
+                    )
+                }
             )
             .glassRim(keyClipShape)
             .keySemantics(a11yDescription, a11yState) { currentOnClick() },
