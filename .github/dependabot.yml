@@ -40,7 +40,6 @@ updates:
       misc:
         patterns:
           - "com.charleskorn.kaml*"
-          - "com.microsoft.onnxruntime*"
           - "io.coil-kt*"
           - "net.objecthunter*"
           - "junit*"

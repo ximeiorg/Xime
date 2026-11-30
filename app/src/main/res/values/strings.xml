@@ -319,7 +319,7 @@
     <string name="s_shujushouji">我们不收集什么</string>
     <string name="s_ximabushoujirenhegerenshenfenx_7e0f8">· 不要求注册账号，不收集姓名、手机号、邮箱等身份信息\n· 不读取通讯录、短信、位置、相册（只有你选择图片放入剪贴板时才访问该图片）\n· 不采集设备标识符与广告 ID，不集成广告或行为分析 SDK\n· 不把输入内容上传或备份到我们的服务器——我们没有用于收集这些数据的服务器\n· 不会为训练模型自动上传你的输入；开发者选项中的按键日志默认关闭，只有你主动导出并分享时才会离开设备</string>
     <string name="s_shuruneirong">输入内容的处理</string>
-    <string name="s_nindesuoyoushuruneirongjinbaoc_31812">按键经 Rime 引擎在本地转换为候选并上屏，全过程不离开设备。智能联想由本地 ONNX 模型离线推理，用户词库与学习记录保存在本机。输入的文本不会写入系统日志，也不会在崩溃时自动上报。</string>
+    <string name="s_nindesuoyoushuruneirongjinbaoc_31812">按键经 Rime 引擎在本地转换为候选并上屏，全过程不离开设备。智能联想由本地模型离线推理，用户词库与学习记录保存在本机。输入的文本不会写入系统日志，也不会在崩溃时自动上报。</string>
     <string name="s_bendicunchu">本地存储与保留期</string>
     <string name="s_ximajiangyonghushezhi_yonghuci_e9dfb">· 设置与用户词库：应用私有目录，保留至你清除或卸载\n· 剪贴板历史：最多 1000 条文本、2000 条快捷发送，可随时清空\n· 调试日志：单文件 5MB、最多 10 个滚动文件；正式版仅记录警告与错误\n· 按键/会话日志：开发者选项，默认关闭；开启后记录按键、输入串与上屏文本（每条最多 64 字符），上限 32MB\n· 下载的模型与输入方案：应用私有目录，可单独删除\n以上数据均位于应用私有目录，其他应用无法读取，卸载应用即全部删除。</string>
     <string name="s_yingyongquanxian">应用权限</string>
