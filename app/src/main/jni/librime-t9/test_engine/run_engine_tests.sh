@@ -14,10 +14,16 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-ASSETS_DIR="$(cd "${SCRIPT_DIR}/../../../assets/rime" && pwd)"
+ASSETS_DIR="${SCRIPT_DIR}/../../../assets/rime"
+if [ ! -d "${ASSETS_DIR}" ]; then
+    echo "内置方案包未就绪：${ASSETS_DIR}" >&2
+    echo "先执行 ./gradlew :app:downloadRimeScheme 生成（构建时也会自动生成）" >&2
+    exit 1
+fi
+ASSETS_DIR="$(cd "${ASSETS_DIR}" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build_engine"
 LIBRIME_DIR="$(cd "${SCRIPT_DIR}/../../librime" && pwd)"
-JOBS=$(nproc)
+JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
 # 确保 librime-t9 以符号链接形式接入 librime 插件目录（与 app 构建一致，
 # 物理单份）。本脚本直接 configure librime，绕过 Rime.cmake，故在此兜底。
@@ -65,7 +71,6 @@ if $DO_BUILD; then
     mkdir -p "${BUILD_DIR}/data"
     cp "${ASSETS_DIR}/t9_pinyin.schema.yaml" \
        "${ASSETS_DIR}/pinyin_simp.dict.yaml" \
-       "${ASSETS_DIR}/pinyin_simp_ext.dict.yaml" \
        "${BUILD_DIR}/data/"
     python3 - "$ASSETS_DIR/default.yaml" "${BUILD_DIR}/data/default.yaml" <<'EOF'
 import re, sys

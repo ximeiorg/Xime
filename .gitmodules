@@ -18,9 +18,6 @@
 [submodule "app/src/main/jni/librime-predict"]
 	path = app/src/main/jni/librime-predict
 	url = https://github.com/rime/librime-predict.git
-[submodule "app/src/main/assets/rime"]
-	path = app/src/main/assets/rime
-	url = https://github.com/kingzcheung/rime-wubi.git
 [submodule "third_party/libximep2p"]
 	path = third_party/libximep2p
 	url = https://github.com/ximeiorg/libximep2p.git

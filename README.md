@@ -145,6 +145,7 @@ git clone https://gitcode.com/ximeiorg/Xime.git
 git submodule update --init --recursive
 
 # Build Release APK
+# 内置方案包（rime-wubi release）由构建脚本下载并校验 sha256，首次构建需要网络
 ./gradlew assembleRelease
 ```
 

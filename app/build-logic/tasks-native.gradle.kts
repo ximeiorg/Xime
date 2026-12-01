@@ -252,6 +252,117 @@ val downloadKnf by tasks.registering {
 
 // 离线 ASR 已集成进主版本，KNF 源码始终需要，preBuild 直接依赖 downloadKnf。
 
+// ── 内置方案包（rime-wubi release）──
+// 方案内容不再以 submodule 引入：构建时按固定 release 版本下载 zip、校验 sha256，
+// 解压到 src/main/assets/rime（gitignore，随 APK 打包）。
+// 升级版本：改 rimeSchemeVersion + rimeSchemeSha256（release 页附带的 .sha256 资产），
+// 或用 -PrimeSchemeVersion=… -PrimeSchemeSha256=… 临时覆盖。
+val rimeSchemeVersion = providers.gradleProperty("rimeSchemeVersion").getOrElse("2.2.2")
+val rimeSchemeSha256 = providers.gradleProperty("rimeSchemeSha256")
+    .getOrElse("9e57b05b79e40a84f80b35734238dcd92b40db46b6818c08a8469596defd2d9e")
+
+fun sha256Of(file: File): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(1 shl 16)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** 校验 `*.dict.yaml` 的 import_tables 引用的词库都在包内：缺文件会让 librime 词库编译整体失败。 */
+fun danglingDictImports(dir: File): List<String> {
+    val pattern = Regex("^\\s+-\\s+(\\S+)\\s*$")
+    val dicts = dir.listFiles { f: File -> f.isFile && f.name.endsWith(".dict.yaml") } ?: return emptyList()
+    return dicts.flatMap { dict ->
+        val lines = dict.readLines()
+        val start = lines.indexOfFirst { it.trim() == "import_tables:" }
+        if (start < 0) return@flatMap emptyList()
+        lines.drop(start + 1)
+            .takeWhile { pattern.containsMatchIn(it) }
+            .map { pattern.find(it)!!.groupValues[1] }
+            .filterNot { File(dir, "$it.dict.yaml").isFile }
+            .map { "${dict.name} -> $it" }
+    }
+}
+
+val downloadRimeScheme by tasks.registering {
+    group = "rime"
+    description = "下载并解压 rime-wubi $rimeSchemeVersion 方案包到 src/main/assets/rime"
+
+    val version = rimeSchemeVersion
+    val expectedSha = rimeSchemeSha256
+    val targetDir = file("src/main/assets/rime")
+    val zipFile = layout.buildDirectory.file("rime-wubi-$version.zip").get().asFile
+    val stampFile = layout.buildDirectory.file("rime-scheme/$version.stamp").get().asFile
+    val url = "https://github.com/kingzcheung/rime-wubi/releases/download/$version/rime-wubi-$version.zip"
+
+    inputs.property("version", version)
+    inputs.property("sha256", expectedSha)
+    outputs.dir(targetDir)
+    outputs.file(stampFile)
+
+    doLast {
+        if (!zipFile.isFile || sha256Of(zipFile) != expectedSha) {
+            zipFile.parentFile.mkdirs()
+            var verified = false
+            // 镜像可能返回错误页：以 sha256 判定，失败再走官方源
+            for (sources in listOf(githubUrls(url), listOf(url))) {
+                zipFile.delete()
+                if (!downloadWithMirrors(sources, zipFile, zipFile.parentFile, "rime-wubi $version")) continue
+                if (sha256Of(zipFile) == expectedSha) {
+                    verified = true
+                    break
+                }
+                zipFile.delete()
+            }
+            if (!verified) {
+                throw GradleException(
+                    "方案包下载/校验失败：$url（期望 sha256=$expectedSha）。" +
+                        "可手动下载后放到 ${zipFile.path}，" +
+                        "或用 -PrimeSchemeVersion=… -PrimeSchemeSha256=… 覆盖版本。"
+                )
+            }
+        }
+
+        targetDir.deleteRecursively()
+        targetDir.mkdirs()
+        copy {
+            from(zipTree(zipFile))
+            into(targetDir)
+            includeEmptyDirs = false
+            eachFile {
+                // 去掉 zip 内顶层 rime-wubi-<version>/ 目录
+                if (relativePath.segments.size > 1) {
+                    relativePath = org.gradle.api.file.RelativePath(
+                        true, *relativePath.segments.drop(1).toTypedArray()
+                    )
+                }
+            }
+        }
+        val required = listOf(
+            "default.yaml", "default.custom.yaml",
+            "pinyin_simp.dict.yaml", "opencc/STCharacters.ocd2"
+        )
+        val missing = required.filterNot { File(targetDir, it).isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException("方案包内容不完整，缺少：$missing")
+        }
+        val dangling = danglingDictImports(targetDir)
+        if (dangling.isNotEmpty()) {
+            throw GradleException("方案包存在无法解析的导入词库：$dangling")
+        }
+
+        stampFile.parentFile.mkdirs()
+        stampFile.writeText("$version $expectedSha\n")
+        println("方案包 $version 已解压到 ${targetDir.path}")
+    }
+}
+
 // ── librime native 构建输入保障（修"改了 C++ 代码 Run 不重编"）──
 // 1) librime-t9 权威源码在顶层 jni/librime-t9；构建期把它符号链接为
 //    plugins/librime-t9（物理单份），既让 librime 插件构建能找到它，
@@ -298,4 +409,10 @@ tasks.configureEach {
 tasks.named("preBuild").configure {
     dependsOn(downloadKnf)
     dependsOn(buildTrie)
+    dependsOn(downloadRimeScheme)
+}
+
+// 单测把 src/main/assets 当资源目录读（OpenccAssetsTest 等），同样依赖方案包就绪
+tasks.withType<Test>().configureEach {
+    dependsOn(downloadRimeScheme)
 }
