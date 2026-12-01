@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """合并 rime-frost base.dict.yaml 到 pinyin_simp 词库（生成独立扩展词库文件）。
 
-用法：
+用法（内置方案包取 rime-wubi 基本包，不含扩展词库；需要更大词表时本地生成）：
     python3 scripts/merge_base_dict.py \
         --base /path/to/rime-frost-schemas/cn_dicts/base.dict.yaml \
         --main app/src/main/assets/rime/pinyin_simp.dict.yaml \
-        --out app/src/main/assets/rime/pinyin_simp_ext.dict.yaml
+        --out /tmp/pinyin_simp_extra.dict.yaml
 
 规则：
 - 去重键 = (词条, 规范化编码)；已有词条（含不同注音）全部保留，只追加 base 中
@@ -13,8 +13,8 @@
 - 词频保留 base 原值（两个词库同一频次量纲，中位数不倒挂，无需缩放）。
 - 音节校验：新条目的每个音节必须存在于主词库既有音节集（保证 T9 数字棱镜
   编译与 PinyinToDigitCode 显示链不引入未知音节），不满足者丢弃并计数。
-- 输出为独立文件 pinyin_simp_ext.dict.yaml，由 pinyin_simp.dict.yaml 通过
-  import_tables 引用，不改动主词库本体。
+- 输出为独立文件（默认名 pinyin_simp_extra），由 pinyin_simp.dict.yaml 通过
+  import_tables 引用，不改动主词库本体。内置包不含该文件，构建时会裁掉悬空的导入。
 """
 
 import argparse

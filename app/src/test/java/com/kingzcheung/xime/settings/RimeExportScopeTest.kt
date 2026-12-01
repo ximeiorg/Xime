@@ -106,7 +106,7 @@ class RimeExportScopeTest {
     fun `sync dir mirrors are not treated as dict snapshots`() {
         val mirrors = listOf(
             "sync/$localId/pinyin_simp.dict.yaml",
-            "sync/$localId/pinyin_simp_ext.dict.yaml",
+            "sync/$localId/wubi86.dict.yaml",
             "sync/$localId/stroke.dict.yaml",
             "sync/$localId/pinyin_simp.schema.yaml",
             "sync/$localId/default.yaml",

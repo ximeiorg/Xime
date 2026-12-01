@@ -38,6 +38,9 @@ app/release
 /.agents
 # Association model weights (large files, manually placed)
 app/src/main/assets/association_model
+
+# 内置方案包：构建时从 rime-wubi release 解压（见 app/build-logic/tasks-native.gradle.kts）
+/app/src/main/assets/rime/
 /.sisyphus
 /.kilo
 /.kotlin
