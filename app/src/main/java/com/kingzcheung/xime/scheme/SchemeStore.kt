@@ -3,6 +3,7 @@ package com.kingzcheung.xime.scheme
 import android.content.Context
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.keyboard.HANDWRITING_SCHEMA_ID
 import com.kingzcheung.xime.util.FileLogger
 import org.json.JSONObject
 import java.io.File
@@ -45,7 +46,8 @@ internal object SchemeStore {
     fun ensure(context: Context): SchemeState = synchronized(lock) {
         cached?.let { return it }
 
-        val installed = SchemeFiles.installedSchemaIds(SchemeFiles.rimeDir(context))
+        val installed = (SchemeFiles.installedSchemaIds(SchemeFiles.rimeDir(context)) +
+            SchemeFiles.availableVirtualSchemas(context)).distinct()
         val storedActive = SettingsPreferences.getActivePackageId(context)?.takeIf { it.isNotBlank() }
         val active = storedActive ?: SchemeLogic.inferActivePackage(
             installedSchemaIds = installed,
@@ -65,6 +67,13 @@ internal object SchemeStore {
 
         var enabled = SchemeLogic.filterEnabled(storedEnabled, installed)
         if (enabled.isEmpty()) enabled = SchemeLogic.initialEnabled(declared, installed)
+        // 手写方案是虚拟方案：模型就位就保持启用（用户主动关闭过则不再加回）
+        if (HANDWRITING_SCHEMA_ID in installed &&
+            HANDWRITING_SCHEMA_ID !in enabled &&
+            !SettingsPreferences.isHandwritingSchemaDisabled(context)
+        ) {
+            enabled = enabled + HANDWRITING_SCHEMA_ID
+        }
         val storedCurrent = SettingsPreferences.getCurrentSchema(context)
         val current = SchemeLogic.pickCurrent(storedCurrent, enabled)
 
@@ -132,20 +141,31 @@ internal object SchemeStore {
      * 过滤器保证不变量：启用列表里只有真实存在的方案；当前方案失效时同步回落。
      */
     fun writeEnabled(context: Context, schemaIds: List<String>): List<String> = synchronized(lock) {
-        val installed = SchemeFiles.installedSchemaIds(SchemeFiles.rimeDir(context))
+        val installed = (SchemeFiles.installedSchemaIds(SchemeFiles.rimeDir(context)) +
+            SchemeFiles.availableVirtualSchemas(context)).distinct()
         val effective = SchemeLogic.filterEnabled(schemaIds, installed)
         // 以 prefs 为准而不是缓存：其它入口可能刚改过 current（如方案页点选）。
         val storedCurrent = SettingsPreferences.getCurrentSchema(context)
         val current = SchemeLogic.pickCurrent(storedCurrent, effective)
 
-        SettingsPreferences.setEnabledSchemaList(context, effective)
+        // 虚拟方案（手写）随模型自动保活；用户主动关闭过则不再加回
+        val virtual = SchemeFiles.availableVirtualSchemas(context)
+        val withVirtual = if (virtual.isNotEmpty() &&
+            !SettingsPreferences.isHandwritingSchemaDisabled(context) &&
+            effective.none { it in virtual }
+        ) {
+            effective + virtual
+        } else {
+            effective
+        }
+        SettingsPreferences.setEnabledSchemaList(context, withVirtual)
         if (current != storedCurrent) SettingsPreferences.setCurrentSchema(context, current)
         cached = (cached ?: SchemeState(
             activePackageId = SettingsPreferences.getActivePackageId(context) ?: builtinId,
-            enabled = effective,
+            enabled = withVirtual,
             current = storedCurrent,
-        )).copy(enabled = effective, current = current)
-        effective
+        )).copy(enabled = withVirtual, current = current)
+        withVirtual
     }
 
     /** 安装流程的阶段标记：进程被杀后由 [SchemeInstaller.recoverIfNeeded] 用来判断要不要重解压。 */

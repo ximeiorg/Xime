@@ -22,6 +22,7 @@ import java.io.IOException
 
 object RimeConfigHelper {
     private const val TAG = "RimeConfigHelper"
+
     private const val ASSETS_RIME_DIR = "rime"
     /** 内置 OpenCC 简繁转换数据：随内置方案集放在 assets/rime/opencc。 */
     private const val ASSETS_OPENCC_DIR = "rime/opencc"
