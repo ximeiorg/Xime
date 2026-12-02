@@ -87,7 +87,8 @@ fun EmojiKeyboardLayout(
     )
 
     var selectedTopTabIndex by remember { mutableStateOf(0) }
-    var selectedSubCategoryIndex by remember { mutableStateOf(0) }
+    // 默认打开完整表情分类；最近使用仍保留在第一个 tab
+    var selectedSubCategoryIndex by remember { mutableStateOf(1) }
 
     val allCategories by ExtensionManager.emojiCategoriesFlow.collectAsStateWithLifecycle()
     val pluginCategories = allCategories.filter { it.isPlugin }
