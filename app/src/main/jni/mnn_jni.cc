@@ -29,6 +29,13 @@ static std::vector<std::string> g_id2word;
 static int64_t g_bos_id = 1;
 static int64_t g_unk_id = 3;
 
+// 是否在序列前置 [BOS]：v1 系模型（small/base）训练时带它；v2 起的模型训练语料是
+// 连续 token 流，模型要求不加。由 Kotlin 侧按模型决定，默认保持旧行为。
+static bool g_bos_prefix = true;
+
+// 模型 max_seq_len：编码后超过即截断（保留最近的 token），避免超出训练长度。
+static constexpr size_t kMaxSeqLen = 64;
+
 // 多字 token 最长匹配索引：key = token 首字符，value = 该首字符下的多字 token，按长度降序。
 static std::unordered_map<std::string, std::vector<std::string>> g_multi_index;
 static size_t g_max_multi_len = 0;
@@ -158,7 +165,7 @@ Java_com_kingzcheung_xime_association_MnnPredictionEngine_nativeEncode(
     env->ReleaseStringUTFChars(text, utf8_text);
 
     std::vector<int64_t> ids;
-    ids.push_back(g_bos_id);
+    if (g_bos_prefix) ids.push_back(g_bos_id);
 
     size_t i = 0, n = chars.size();
     while (i < n) {
@@ -186,6 +193,11 @@ Java_com_kingzcheung_xime_association_MnnPredictionEngine_nativeEncode(
             ids.push_back(vit != g_vocab.end() ? vit->second : g_unk_id);
             i++;
         }
+    }
+
+    // 超出模型上下文时丢最早的 token（BOS 也在其中），保留最近上下文
+    if (ids.size() > kMaxSeqLen) {
+        ids.erase(ids.begin(), ids.begin() + (ids.size() - kMaxSeqLen));
     }
 
     jlongArray result = env->NewLongArray(ids.size());
@@ -371,6 +383,15 @@ Java_com_kingzcheung_xime_association_MnnPredictionEngine_nativePredict(
         return trimmed;
     }
     return result;
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_association_MnnPredictionEngine_nativeSetBosPrefix(
+    JNIEnv* env, jobject thiz, jboolean enabled) {
+
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_bos_prefix = enabled;
 }
 
 extern "C"

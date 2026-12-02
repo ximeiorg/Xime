@@ -20,7 +20,7 @@ class PredictionManager(
 ) {
     companion object {
         private const val TAG = "PredictionManager"
-        private const val MAX_CONTEXT_LENGTH = 25
+        private const val MAX_CONTEXT_LENGTH = 96
         const val MAX_ASSOCIATION_COUNT = 20
 
         /**

@@ -148,6 +148,9 @@ class InferenceService : Service() {
         super.onDestroy()
     }
 
+    /** 训练时前置了 [BOS] 的旧模型；新模型默认不加（v2 README：不要加 [BOS]/[EOS]）。 */
+    private val BOS_PREFIX_MODELS = setOf("predictive-text-small", "predictive-text-base")
+
     private fun loadMnnLibs(): Boolean {
         if (mnnLibsLoaded) return true
         val success = MnnPredictionEngine.loadNativeLibrary(this)
@@ -182,6 +185,9 @@ class InferenceService : Service() {
         // 先释放旧 session：切换联想模型（small/base）或重复加载时，
         // 避免双 session 并存导致内存峰值过高、进程被系统查杀
         if (MnnPredictionEngine.isInitialized()) MnnPredictionEngine.release()
+        // 模型目录名就是索引里的 model id：v1 系模型训练时前置 [BOS]，v2 起不加
+        val modelId = modelFile.parentFile?.name.orEmpty()
+        MnnPredictionEngine.setBosPrefix(modelId in BOS_PREFIX_MODELS)
         if (!MnnPredictionEngine.initialize(this, modelPath)) {
             Log.e(TAG, "MnnPredictionEngine.initialize failed")
             return false

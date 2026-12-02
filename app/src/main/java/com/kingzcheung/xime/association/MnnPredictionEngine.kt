@@ -15,8 +15,8 @@ object MnnPredictionEngine {
     private const val TAG = "MnnPredictionEngine"
     private const val LIB_NAME = "mnn_jni"
 
-    // 与 ONNX 版一致：限制上下文长度，约束输出张量规模
-    private const val MAX_CONTEXT_LENGTH = 64
+    // 输入字符上限：模型 64 token（≈ 90–100 字），native 侧按 token 再截断一次
+    private const val MAX_CONTEXT_LENGTH = 96
 
     /** fp32：最稳但慢；fp16：ARMv8.2+ 走 fp16，其余设备自动退化到 fp32 */
     const val PRECISION_NORMAL = 0
@@ -100,6 +100,16 @@ object MnnPredictionEngine {
     }
 
     /**
+     * 编码时是否前置 [BOS]。
+     *
+     * v1 系模型（small/base）训练时带 [BOS]；v2 起的模型训练语料是连续 token 流，
+     * 模型侧明确要求不加，需在加载对应模型时关掉。默认保持旧行为。
+     */
+    fun setBosPrefix(enabled: Boolean) {
+        nativeSetBosPrefix(enabled)
+    }
+
+    /**
      * 选择推理精度：0=Normal(fp32，默认) 1=High 2=Low(ARM82 设备走 fp16)。
      * 仅在 [initialize] 之前生效，用于精度/性能对照。
      */
@@ -133,6 +143,7 @@ object MnnPredictionEngine {
     private external fun nativeInitialize(modelPath: String): Boolean
     private external fun nativePredict(inputIds: LongArray, topK: Int): Array<String>?
     private external fun nativeRelease()
+    private external fun nativeSetBosPrefix(enabled: Boolean)
     private external fun nativeSetPrecision(mode: Int)
     private external fun nativeSetBackend(type: Int)
     private external fun nativeGetBackend(): Int
