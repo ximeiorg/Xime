@@ -12,6 +12,8 @@ object SettingsPreferences {
     private const val KEY_CURRENT_SCHEMA_DUAL = "current_schema_dual"
     /** 启用方案列表（有序，逗号连接；schema id 为 [a-z0-9_] 无逗号），持久真相。 */
     private const val KEY_ENABLED_SCHEMAS = "enabled_schemas"
+    /** 用户主动关闭手写方案的标记。 */
+    private const val KEY_HANDWRITING_SCHEMA_DISABLED = "handwriting_schema_disabled"
     /** 当前活动方案包 id（单活动包模型）；null 表示用户主动卸载了所有包。 */
     private const val KEY_ACTIVE_PACKAGE_ID = "active_package_id"
     /** default.custom.yaml 的 schema_list 是否已迁移进 prefs（一次性）。 */
@@ -208,6 +210,14 @@ object SettingsPreferences {
     }
     
     /** 启用方案列表（有序，逗号连接；schema id 为 [a-z0-9_] 无逗号）。null = 从未写入。 */
+    /** 用户是否主动关闭过手写方案（关闭后不再按模型存在自动启用）。 */
+    fun isHandwritingSchemaDisabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_HANDWRITING_SCHEMA_DISABLED, false)
+
+    fun setHandwritingSchemaDisabled(context: Context, disabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_HANDWRITING_SCHEMA_DISABLED, disabled).apply()
+    }
+
     fun getEnabledSchemaList(context: Context): List<String>? {
         if (!getPrefs(context).contains(KEY_ENABLED_SCHEMAS)) return null
         return getPrefs(context).getString(KEY_ENABLED_SCHEMAS, "")

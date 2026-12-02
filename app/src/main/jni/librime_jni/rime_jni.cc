@@ -850,26 +850,6 @@ public:
             }
         }
 
-        // fallback: 依次尝试已知编码字典
-        const char *fallbacks[] = {"wubi86", "pinyin_simp", nullptr};
-        for (int i = 0; fallbacks[i]; i++)
-        {
-            auto d = rldc->Create(fallbacks[i]);
-            if (!d)
-                continue;
-            if (d->Load())
-            {
-                std::string r;
-                if (d->ReverseLookup(text, &r))
-                {
-                    outCode = r;
-                    delete d;
-                    return true;
-                }
-            }
-            delete d;
-        }
-
         return false;
     }
 

@@ -80,7 +80,8 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
             val snapshot = withContext(Dispatchers.IO) {
                 val activeId = SettingsPreferences.getActivePackageId(context).orEmpty()
                 val builtin = activeId.isEmpty() || activeId == SchemeFiles.BUILTIN_PACKAGE_ID
-                val installed = SchemeFiles.installedSchemaIds(SchemeFiles.rimeDir(context))
+                val installed = (SchemeFiles.installedSchemaIds(SchemeFiles.rimeDir(context)) +
+                    SchemeFiles.availableVirtualSchemas(context)).distinct()
                 val installedSet = installed.toSet()
                 Snapshot(
                     // 方案列表 = 磁盘上真实存在的方案；启用与否由用户在列表里控制
@@ -109,6 +110,10 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
 
     fun toggleSchema(schema: SchemaMeta) {
         val enabled = _uiState.value.enabledSchemas.toMutableList()
+        if (schema.schemaId == com.kingzcheung.xime.keyboard.HANDWRITING_SCHEMA_ID) {
+            // 手写是虚拟方案：记下用户的显式选择，否则“按模型自动启用”会把它立刻加回来
+            SettingsPreferences.setHandwritingSchemaDisabled(context, schema.schemaId in enabled)
+        }
         if (schema.schemaId in enabled) {
             if (enabled.size <= 1) {
                 showToast(tr(R.string.s_zhishaoqiyongyigefangan))

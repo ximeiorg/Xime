@@ -11,6 +11,8 @@ import android.util.Log
 import com.kingzcheung.xime.dictionary.ImportedDictManager
 import com.kingzcheung.xime.scheme.SchemeArchive
 import com.kingzcheung.xime.scheme.SchemeFiles
+import com.kingzcheung.xime.handwriting.HandwritingEngine
+import com.kingzcheung.xime.keyboard.HANDWRITING_SCHEMA_ID
 import com.kingzcheung.xime.scheme.SchemeInstaller
 import com.kingzcheung.xime.scheme.SchemePackages
 import com.kingzcheung.xime.scheme.SchemeStore
@@ -286,6 +288,10 @@ object SchemaManager {
         File(getRimeDir(context), CUSTOM_YAML)
 
     fun isSchemaCompiled(context: Context, schemaId: String): Boolean {
+        // 虚拟方案没有编译产物：手写方案按模型是否就位判定
+        if (SchemeFiles.isVirtualSchema(schemaId)) {
+            return SchemeFiles.availableVirtualSchemas(context).isNotEmpty()
+        }
         val buildDir = getBuildDir(context)
         return File(buildDir, "$schemaId.prism.bin").exists() ||
                File(buildDir, "$schemaId.schema.yaml").exists()
@@ -399,7 +405,10 @@ object SchemaManager {
         val rimeDir = getRimeDir(context)
         // 只镜像源文件还在的启用项：卸载方案包/冲突卸载可能留下已删方案的 id，
         // 写进 schema_list 会让 librime 报 missing input schema 并拖累整次部署。
-        val effective = schemaIds.filter { File(rimeDir, "$it.schema.yaml").isFile }
+        // 虚拟方案（手写）没有源文件，但必须留在启用列表里；写 schema_list 时再剔除，
+        // 否则 librime 会报 missing input schema
+        val virtual = SchemeFiles.availableVirtualSchemas(context).toSet()
+        val effective = schemaIds.filter { it in virtual || File(rimeDir, "$it.schema.yaml").isFile }
         if (effective.size != schemaIds.size) {
             // 卸载旧方案包后 prefs 里可能还留着它的子方案 id（如切白霜后仍有
             // wubi86/t9_pinyin）；把这些已无源文件的残留项从启用列表清掉，
@@ -417,7 +426,7 @@ object SchemaManager {
         val defaultYaml = ensureDefaultYaml(context, rimeDir) ?: return
         try {
             val text = defaultYaml.readText()
-            val updated = replaceSchemaListBlock(text, effective)
+            val updated = replaceSchemaListBlock(text, effective.filterNot { it in virtual })
             if (updated != text) {
                 defaultYaml.writeText(updated)
             }
@@ -559,6 +568,20 @@ object SchemaManager {
             }
         }
 
+        // 手写方案是虚拟方案：没有 .schema.yaml，模型就位时合成一条（缺模型就不出现）
+        if (SchemeFiles.availableVirtualSchemas(context).isNotEmpty()) {
+            schemas.removeAll { it.schemaId == HANDWRITING_SCHEMA_ID }
+            schemas.add(
+                SchemaMeta(
+                    schemaId = HANDWRITING_SCHEMA_ID,
+                    name = tr(R.string.s_shouxieshuru),
+                    version = "1.0",
+                    author = "Xime",
+                    description = tr(R.string.s_shouxie),
+                )
+            )
+        }
+
         schemas.sortBy { it.name }
         return schemas
     }
@@ -633,6 +656,8 @@ object SchemaManager {
 
     /** 仅从 .schema.yaml 读取显示名，不依赖编译/启用状态。 */
     fun getSchemaDisplayName(context: Context, schemaId: String): String? {
+        // 虚拟方案没有 schema 文件，名称直接取内置文案
+        if (SchemeFiles.isVirtualSchema(schemaId)) return tr(R.string.s_shouxieshuru)
         val file = File(getRimeDir(context), "$schemaId.schema.yaml")
         if (!file.exists()) return null
         return cachedSchemaMeta(file)?.name?.ifEmpty { null }

@@ -66,6 +66,7 @@
     <string name="s_duanshou">段首</string>
     <string name="s_duanwei">段尾</string>
     <string name="s_shouxiezhaozi">手寫找字</string>
+    <string name="s_shouxieshuru">手寫輸入</string>
     <string name="s_bianji">編輯</string>
     <string name="s_yuyin">語音</string>
     <string name="s_moxingmeiyoukeyongbanben">模型沒有可用版本</string>

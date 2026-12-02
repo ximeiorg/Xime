@@ -344,6 +344,12 @@ val downloadRimeScheme by tasks.registering {
                 }
             }
         }
+        // 手写方案的占位 schema 由 app 自带（assets/rime-app），不进方案包
+        File(targetDir, "handwriting.schema.yaml").takeIf { it.isFile }?.let {
+            it.delete()
+            println("跳过方案包内的 handwriting.schema.yaml（改由 app 自带）")
+        }
+
         val required = listOf(
             "default.yaml", "default.custom.yaml",
             "pinyin_simp.dict.yaml", "opencc/STCharacters.ocd2"
