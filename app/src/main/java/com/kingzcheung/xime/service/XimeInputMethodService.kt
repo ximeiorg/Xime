@@ -212,6 +212,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         private const val DARK_MODE_SYSTEM = 2
         private const val HARDWARE_CANDIDATE_BAR_HEIGHT = 72
         internal const val SAFE_TEXT_LIMIT = 262144
+        /** 联想上下文取输入框光标前多少字（v2 的 64 token ≈ 90–100 字） */
+        internal const val PREDICTION_CONTEXT_CHARS = 96
 
         /**
          * 撤回快照 / 落点校验读取输入框的窗口（code unit，2026-10-02）。
@@ -3349,10 +3351,36 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (isChineseMode && text.isNotEmpty()) {
             mainHandler.post {
                 if (!uiState.value.isAsciiMode) {
-                    getPredictionFromPlugin(predictionManager.lastCommittedText)
+                    getPredictionFromPlugin(predictionContext())
                 }
             }
         }
+    }
+
+    /**
+     * 联想上下文：优先取输入框光标前的真实文本（编辑既有内容、跨输入法切换也能接上），
+     * 取不到时退回本会话已上屏缓冲。
+     *
+     * 长度按模型上下文给（v2：64 token ≈ 90–100 字），由引擎再按 token 上限截断；
+     * 密码/终端类输入框不读输入框内容。
+     */
+    private fun predictionContext(): String {
+        var fromField = false
+        val context = if (!editorSecret) {
+            val before = runCatching {
+                currentInputConnection?.getTextBeforeCursor(PREDICTION_CONTEXT_CHARS, 0)?.toString()
+            }.getOrNull()
+            if (!before.isNullOrBlank()) {
+                fromField = true
+                before
+            } else {
+                predictionManager.lastCommittedText
+            }
+        } else {
+            predictionManager.lastCommittedText
+        }
+        debugLog("predictionContext: ${context.length} chars, field=$fromField")
+        return context
     }
 
     /**
@@ -3438,7 +3466,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!isChineseMode) return
         mainHandler.post {
             if (!uiState.value.isAsciiMode) {
-                getPredictionFromPlugin(predictionManager.lastCommittedText)
+                getPredictionFromPlugin(predictionContext())
             }
         }
     }

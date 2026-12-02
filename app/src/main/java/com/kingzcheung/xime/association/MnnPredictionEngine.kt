@@ -15,8 +15,8 @@ object MnnPredictionEngine {
     private const val TAG = "MnnPredictionEngine"
     private const val LIB_NAME = "mnn_jni"
 
-    // 与 ONNX 版一致：限制上下文长度，约束输出张量规模
-    private const val MAX_CONTEXT_LENGTH = 64
+    // 输入字符上限：模型 64 token（≈ 90–100 字），native 侧按 token 再截断一次
+    private const val MAX_CONTEXT_LENGTH = 96
 
     /** fp32：最稳但慢；fp16：ARMv8.2+ 走 fp16，其余设备自动退化到 fp32 */
     const val PRECISION_NORMAL = 0
