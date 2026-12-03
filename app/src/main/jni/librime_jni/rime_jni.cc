@@ -6,6 +6,7 @@
 #include <rime/dict/reverse_lookup_dictionary.h>
 #include <rime/service.h>
 #include <rime/schema.h>
+#include <rime/config.h>
 #include <rime/dict/db_utils.h>
 #include <rime/dict/table_db.h>
 #include <rime/dict/user_db.h>
@@ -2072,37 +2073,94 @@ extern "C"
         return true;
     }
 
-    // 从文本中剔除含任一 needle 的行。
-    static std::string StripLinesContaining(const std::string &text,
-                                            const std::vector<std::string> &needles)
+    // 读取 custom.yaml 中某个补丁键当前的值（取最后一次出现），去掉引号与注释。
+    // 用于把用户/旧版显式写下的值搬进托管块，避免被默认值覆盖。
+    static std::string FindPatchValue(const std::string &text, const std::string &key)
     {
-        std::string result;
-        size_t start = 0;
-        while (start < text.size())
+        std::string value;
+        size_t pos = 0;
+        while (pos < text.size())
         {
-            size_t nl = text.find('\n', start);
-            if (nl == std::string::npos)
-                nl = text.size();
-            std::string line = text.substr(start, nl - start);
-            bool drop = false;
-            for (const auto &needle : needles)
+            const size_t eol = text.find('\n', pos);
+            const size_t end = eol == std::string::npos ? text.size() : eol;
+            const std::string line = text.substr(pos, end - pos);
+            const size_t k = line.find(key);
+            if (k != std::string::npos)
             {
-                if (line.find(needle) != std::string::npos)
+                const size_t colon = line.find(':', k + key.size());
+                if (colon != std::string::npos)
                 {
-                    drop = true;
-                    break;
+                    std::string v = line.substr(colon + 1);
+                    const size_t hash = v.find('#');
+                    if (hash != std::string::npos) v = v.substr(0, hash);
+                    const size_t b = v.find_first_not_of(" \t\"'");
+                    const size_t e = v.find_last_not_of(" \t\"'");
+                    if (b != std::string::npos) value = v.substr(b, e - b + 1);
+                }
+            }
+            if (eol == std::string::npos) break;
+            pos = eol + 1;
+        }
+        return value;
+    }
+
+    // 摘掉旧版无标记的 t9 补丁行（仅首次迁移时调用一次）。跳过所有 xime 托管块。
+    static std::string StripLegacyT9Lines(const std::string &text)
+    {
+        static const char *kNeedles[] = {
+            "engine/processors/@before 0",
+            "engine/filters/@before 0",
+            "t9/isDisplayOriginalPreedit",
+            "engine/translators/@after 0",
+            "engine/translators/@before 0",
+            "t9/enable_date_translator",
+            "\"translator/packs\"",
+            "translator/packs:",
+            "t9_user_translator",
+            "derive/^([a-z])",
+            "derive/^([zcs]h)",
+            "enable_abbrev_recall",
+        };
+        std::string out;
+        size_t pos = 0;
+        bool inside_block = false;
+        while (pos < text.size())
+        {
+            const size_t eol = text.find('\n', pos);
+            const size_t end = eol == std::string::npos ? text.size() : eol;
+            const std::string line = text.substr(pos, end - pos);
+            const size_t first = line.find_first_not_of(" \t\r");
+            const std::string trimmed =
+                first == std::string::npos ? "" : line.substr(first);
+            if (!inside_block && trimmed.rfind("# >>> xime", 0) == 0)
+            {
+                inside_block = true;
+            }
+            else if (inside_block && trimmed.rfind("# <<< xime", 0) == 0)
+            {
+                inside_block = false;
+            }
+            bool drop = false;
+            if (!inside_block)
+            {
+                for (const char *needle : kNeedles)
+                {
+                    if (line.find(needle) != std::string::npos)
+                    {
+                        drop = true;
+                        break;
+                    }
                 }
             }
             if (!drop)
             {
-                result += line;
-                result += '\n';
+                out += line;
+                out += '\n';
             }
-            if (nl == text.size())
-                break;
-            start = nl + 1;
+            if (eol == std::string::npos) break;
+            pos = eol + 1;
         }
-        return result;
+        return out;
     }
 
     // 确保 T9 方案 schema 补丁已注入到 custom.yaml（幂等）。
@@ -2170,172 +2228,143 @@ extern "C"
         std::string existing_content;
         ReadFileToString(custom_path, existing_content);
 
-        // 收集需要追加的补丁行（幂等：schema 或 custom 已含该组件则跳过）。
-        std::vector<std::string> patch_lines;
+        // 先修复旧版误剥「导入词库」托管块留下的损坏 YAML（issue #1369），
+        // 修复结果立即落盘：后续步骤即便无需追加补丁，损坏文件也必须被救回来。
+        {
+            const std::string repaired =
+                rime::t9_patch_utils::NormalizeImportedDictsBlock(existing_content);
+            if (repaired != existing_content) {
+                FILE *rf = fopen(custom_path.c_str(), "w");
+                if (rf)
+                {
+                    fwrite(repaired.c_str(), 1, repaired.size(), rf);
+                    fclose(rf);
+                    existing_content = repaired;
+                    LOGI("T9Patches: repaired imported-dicts block in '%s'", custom_path.c_str());
+                }
+            }
+        }
 
-        // 方案自带 preedit 管理型 lua filter（如带声调方案的 super_comment_preedit，
-        // HasPreeditLuaFilter 判定）→ 默认 isDisplayOriginalPreedit: true（透传，
-        // 让方案 lua 管理 preedit）；否则（t9_pinyin 无声调方案）默认 false。
-        // schema/custom 显式声明的 isDisplayOriginalPreedit 始终优先（下方补丁跳过）。
-        const bool has_schema_preedit_filter =
+        // ── 托管块协议（与 Kotlin SchemaCustomPatch 一致）──
+        // 只维护自己的 `# >>> xime:t9` 块，块外内容（第三方方案自带 patch、
+        // 用户手写内容）原样保留。旧版把 t9 补丁裸插在 patch: 下、并会按内容
+        // 扫描删行（issue #1369 的成因），首次运行时把那些无标记行一次性收编进块。
+        static const char *kT9Begin = "# >>> xime:t9";
+        static const char *kT9End = "# <<< xime:t9";
+        const bool migrating =
+            !rime::t9_patch_utils::ReadManagedBlock(existing_content, kT9Begin, kT9End)
+                 .has_value();
+
+        // 方案自带 preedit 管理型 lua filter（如带声调方案的 super_comment_preedit）
+        // → 默认 isDisplayOriginalPreedit: true（透传，让方案 lua 管理 preedit）；
+        // 否则（t9_pinyin 无声调方案）默认 false。
+        const bool has_preedit_filter =
             rime::t9_patch_utils::HasPreeditLuaFilter(schema_content) ||
             rime::t9_patch_utils::HasPreeditLuaFilter(existing_content);
-        if (schema_content.find("t9_processor") == std::string::npos &&
-            existing_content.find("t9_processor") == std::string::npos)
+
+        std::vector<std::string> lines;
+        if (schema_content.find("t9_processor") == std::string::npos)
         {
-            patch_lines.push_back("  \"engine/processors/@before 0\": t9_processor");
+            lines.push_back("  \"engine/processors/@before 0\": t9_processor");
         }
-        if (schema_content.find("t9_filter") == std::string::npos &&
-            existing_content.find("t9_filter") == std::string::npos)
+        if (schema_content.find("t9_filter") == std::string::npos)
         {
-            patch_lines.push_back("  \"engine/filters/@before 0\": t9_filter");
+            lines.push_back("  \"engine/filters/@before 0\": t9_filter");
         }
-        if (schema_content.find("isDisplayOriginalPreedit") == std::string::npos &&
-            existing_content.find("isDisplayOriginalPreedit") == std::string::npos)
+        if (schema_content.find("isDisplayOriginalPreedit") == std::string::npos)
         {
-            // 透传 true：避免 t9_filter 转换与方案 lua 的 preedit 管理冲突；
-            // 默认 false：t9_filter 管理 preedit（无声调方案）。
-            const char *preedit_default = has_schema_preedit_filter ? "true" : "false";
-            patch_lines.push_back(
-                std::string("  \"t9/isDisplayOriginalPreedit\": ") + preedit_default);
+            const std::string v =
+                FindPatchValue(existing_content, "t9/isDisplayOriginalPreedit");
+            lines.push_back("  \"t9/isDisplayOriginalPreedit\": " +
+                            (v.empty() ? std::string(has_preedit_filter ? "true" : "false") : v));
         }
-        // t9_user_translator 已废弃（自造词调频/召回统一走 librime userdb，
-        // 召回由 script_translator 的 UserDictionary 查询承担）：
-        // 不再注入新补丁；老设备 custom.yaml 中的历史注入行必须清除，
-        // 否则运行时每次会话都报 "error creating translator" 并跳过该组件。
-        const bool has_user_translator_patch =
-            existing_content.find("t9_user_translator") != std::string::npos;
-        // 旧版 t9_date_translator 注入在 @before 0（曾与 user translator 抢占
-        // 首位冲突，迁移到 @after 0）。
-        const bool legacy_date_before0 =
-            existing_content.find("\"engine/translators/@before 0\": t9_date_translator") != std::string::npos;
-        if (schema_content.find("t9_date_translator") == std::string::npos &&
-            (existing_content.find("t9_date_translator") == std::string::npos ||
-             legacy_date_before0))
+        if (schema_content.find("t9_date_translator") == std::string::npos)
         {
-            patch_lines.push_back("  \"engine/translators/@after 0\": t9_date_translator");
+            lines.push_back("  \"engine/translators/@after 0\": t9_date_translator");
         }
-        if (schema_content.find("t9/enable_date_translator") == std::string::npos &&
-            existing_content.find("t9/enable_date_translator") == std::string::npos)
+        if (schema_content.find("enable_date_translator") == std::string::npos)
         {
-            patch_lines.push_back("  \"t9/enable_date_translator\": true");
+            const std::string v =
+                FindPatchValue(existing_content, "t9/enable_date_translator");
+            lines.push_back("  \"t9/enable_date_translator\": " + (v.empty() ? std::string("true") : v));
         }
 
-        // 清理已废弃的 enable_abbrev_recall 产物
-        const bool has_derive = existing_content.find("derive/^([a-z])") != std::string::npos;
-        const bool has_abbrev_custom = existing_content.find("enable_abbrev_recall") != std::string::npos;
-        bool need_remove_derive = has_derive || has_abbrev_custom;
-
-        // translator/packs 个人词库：合法保留 / 畸形修复 / 缺失交由 PersonalDictManager。
-        const std::string packs_name = "user_" + rime::t9_patch_utils::SanitizePackName(schema);
+        // 个人词库（user_<schemaId>）：合法则保留，畸形则修成确定性名字。
+        const std::string canonical_pack =
+            "user_" + rime::t9_patch_utils::SanitizePackName(schema);
         bool need_packs_patch = false;
-        std::string actual_pack_name; // 实际生效的个人词库名（用于词库编译判定）
-        if (!packs_name.empty())
+        std::string actual_pack_name;
+        if (!canonical_pack.empty())
         {
             switch (rime::t9_patch_utils::EvaluatePacksState(existing_content, &actual_pack_name))
             {
             case rime::t9_patch_utils::PacksState::kKeep:
-            case rime::t9_patch_utils::PacksState::kMissing:
+                lines.push_back("  \"translator/packs\": [\"" + actual_pack_name + "\"]");
                 break;
             case rime::t9_patch_utils::PacksState::kRepair:
-                existing_content = rime::t9_patch_utils::StripPacksLines(existing_content);
+                actual_pack_name = canonical_pack;
                 need_packs_patch = true;
+                lines.push_back("  \"translator/packs\": [\"" + actual_pack_name + "\"]");
+                break;
+            case rime::t9_patch_utils::PacksState::kMissing:
                 break;
             }
         }
-        if (need_packs_patch)
-        {
-            patch_lines.push_back("  \"translator/packs\": [\"" + packs_name + "\"]");
-        }
 
-        // 无改动 → 仅判断词库是否仍需编译。
-        if (patch_lines.empty() && !need_remove_derive && !has_user_translator_patch)
-        {
-            const bool need_deploy = T9PackTableBinMissing(user_data_dir, actual_pack_name);
-            return need_deploy ? JNI_TRUE : JNI_FALSE;
-        }
+        std::string body;
+        for (const auto &line : lines)
+            body += line + "\n";
 
-        // 清理废弃的 enable_abbrev_recall 产物：移除 derive 简拼行和开关行。
         std::string base = existing_content;
-        if (need_remove_derive)
-        {
-            base = StripLinesContaining(base, {"derive/^([a-z])", "derive/^([zcs]h)", "enable_abbrev_recall"});
-        }
-        // 迁移旧版 translators/@before 0 的 date 行（与 user 冲突）
-        if (legacy_date_before0)
-        {
-            base = StripLinesContaining(base, {"engine/translators/@before 0"});
-        }
-        // 迁移：清除已废弃 t9_user_translator 的历史注入行（组件已从模块移除）。
-        if (has_user_translator_patch)
-        {
-            base = StripLinesContaining(base, {"t9_user_translator"});
-        }
+        if (migrating)
+            base = StripLegacyT9Lines(base);
+        const std::string next =
+            rime::t9_patch_utils::ReplaceManagedBlock(base, kT9Begin, kT9End, body);
 
-        // 剥离末尾 "..." 与空白，使追加的 patch 被 RIME 正常解析。
-        while (!base.empty() && (base.back() == '\n' || base.back() == '\r' || base.back() == ' '))
+        if (next != existing_content)
         {
-            base.pop_back();
-        }
-        if (base.size() >= 3 && base.substr(base.size() - 3) == "...")
-        {
-            base.resize(base.size() - 3);
-            while (!base.empty() && (base.back() == '\n' || base.back() == '\r' || base.back() == ' '))
+            if (next.empty())
             {
-                base.pop_back();
+                remove(custom_path.c_str());
             }
+            else
+            {
+                FILE *f = fopen(custom_path.c_str(), "w");
+                if (!f)
+                {
+                    LOGE("T9Patches: failed to write custom.yaml '%s'", custom_path.c_str());
+                    return JNI_FALSE;
+                }
+                fwrite(next.c_str(), 1, next.size(), f);
+                fclose(f);
+            }
+            LOGI("T9Patches: wrote t9 block in '%s' (migrating=%d)", custom_path.c_str(),
+                 migrating ? 1 : 0);
         }
-
-        std::string patch_content;
-        for (const auto &line : patch_lines)
-        {
-            patch_content += line;
-            patch_content += '\n';
-        }
-
-        std::string new_content;
-        if (base.empty())
-        {
-            new_content = "patch:\n" + patch_content;
-        }
-        else if (base.find("\npatch:") != std::string::npos || base.find("patch:") == 0)
-        {
-            new_content = base;
-            if (new_content.back() != '\n')
-                new_content += '\n';
-            new_content += patch_content;
-        }
-        else
-        {
-            new_content = base;
-            if (new_content.back() != '\n')
-                new_content += '\n';
-            new_content += "\n\npatch:\n" + patch_content;
-        }
-
-        FILE *f = fopen(custom_path.c_str(), "w");
-        if (!f)
-        {
-            LOGE("T9Patches: failed to write custom.yaml '%s'", custom_path.c_str());
-            return JNI_FALSE;
-        }
-        fwrite(new_content.c_str(), 1, new_content.size(), f);
-        fclose(f);
 
         // 写入合法 packs 补丁后，确保对应个人词库文件存在（否则 librime 编译时 pack 源缺失）。
         if (need_packs_patch)
-        {
-            EnsureT9PackDictFile(user_data_dir, packs_name);
-            actual_pack_name = packs_name;
-        }
-
-        LOGI("T9Patches: applied '%s' (packs=%s)", schema,
-             actual_pack_name.c_str());
+            EnsureT9PackDictFile(user_data_dir, actual_pack_name);
 
         // 返回 true 表示词库/补丁尚未编译，调用方可据此触发部署。
-        const bool need_deploy =
-            T9PackTableBinMissing(user_data_dir, actual_pack_name);
+        const bool need_deploy = T9PackTableBinMissing(user_data_dir, actual_pack_name);
         return need_deploy ? JNI_TRUE : JNI_FALSE;
+    }
+
+    // 校验一份 YAML 配置能否被 librime 解析（部署前守卫用）。
+    // 解析失败时 librime 会静默丢弃整份 custom.yaml，部署却仍返回成功，
+    // 表现为「方案看起来正常、补丁却全没了」（issue #1369 的隐蔽之处）。
+    JNIEXPORT jboolean JNICALL
+    Java_com_kingzcheung_xime_rime_RimeEngine_nativeValidateConfigFile(
+        JNIEnv *env,
+        jobject thiz,
+        jstring file_path)
+    {
+        const char *p = env->GetStringUTFChars(file_path, nullptr);
+        rime::Config config;
+        const bool ok = config.LoadFromFile(rime::path(p));
+        env->ReleaseStringUTFChars(file_path, p);
+        return ok ? JNI_TRUE : JNI_FALSE;
     }
 
     // 引擎已初始化路径：目录取自 Rime::Instance()

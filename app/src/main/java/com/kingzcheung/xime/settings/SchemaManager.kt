@@ -1144,12 +1144,18 @@ object SchemaManager {
                     tr(R.string.s_ciku_daoru_daiguali, record.displayName, record.entryCount)
                 } else {
                     val schemeName = getSchemaDisplayName(context, schemeId) ?: schemeId
-                    tr(
+                    val base = tr(
                         R.string.s_ciku_daoruchenggong,
                         record.displayName,
                         record.entryCount,
                         schemeName,
                     )
+                    // 编码不被方案音节表接受时 librime 会静默丢条目，这里显式告知。
+                    if (record.droppedCount > 0) {
+                        base + tr(R.string.s_ciku_bianyi_shaoshi, record.droppedCount)
+                    } else {
+                        base
+                    }
                 }
                 ImportResult(
                     success = true,

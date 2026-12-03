@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.scheme
 
 import android.content.Context
+import com.kingzcheung.xime.dictionary.ImportedDictManager
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.settings.FuzzyPinyinManager
@@ -37,6 +38,8 @@ internal object SchemeDeployer {
         val rimeDir = SchemeFiles.rimeDir(context)
         rimeDir.mkdirs()
 
+        // 坏档先修：librime 解析失败会整份丢弃 custom.yaml，写入者往坏文件里追加只会越写越乱。
+        RimeConfigHelper.repairBrokenCustomYaml(rimeDir)
         seedDefaultCustom(context, rimeDir)
         // 老内置安装升级：补新增的 english 方案文件；第三方方案集跳过。
         RimeConfigHelper.ensureBuiltinSchemaFiles(context, rimeDir)
@@ -45,6 +48,12 @@ internal object SchemeDeployer {
         // 模糊拼音是用户级状态，部署前物化成各方案 custom.yaml 的托管块。
         FuzzyPinyinManager.reconcile(context)
         runBlocking { PersonalDictManager.ensureSchemaPacks(context) }
+        // 导入词库块按 DB 重建（坏档修复后、部署前，保证 packs 不丢）。
+        runCatching {
+            runBlocking { ImportedDictManager.reconcileManagedBlocks(context) }
+        }.onFailure {
+            FileLogger.w(TAG, "reconcile imported lexicon blocks failed: ${it.message}")
+        }
 
         ensureEngine(context)
 

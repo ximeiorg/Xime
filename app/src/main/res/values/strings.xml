@@ -498,6 +498,7 @@
     <string name="s_cikuguanli">词库管理</string>
     <string name="s_cikuneirong">词库内容</string>
     <string name="s_ciku_daoruchenggong">已导入词库「%1$s」：%2$s 条，挂到「%3$s」</string>
+    <string name="s_ciku_bianyi_shaoshi">（%1$d 条编码未被方案音节表接受，已跳过）</string>
     <string name="s_ciku_daoru_daiguali">已导入词库「%1$s」：%2$s 条，请到「词库管理」选择要挂载的方案</string>
     <string name="s_ciku_weiguazai">未挂载</string>
     <string name="s_ciku_wenjianguoda">词库文件过大</string>
