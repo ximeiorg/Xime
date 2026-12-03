@@ -3,9 +3,10 @@
 
 #include <rime_api.h>
 #include <rime/setup.h>
-#include <rime/dict/reverse_lookup_dictionary.h>
+#include <rime/context.h>
 #include <rime/service.h>
 #include <rime/schema.h>
+#include <rime/dict/reverse_lookup_dictionary.h>
 #include <rime/config.h>
 #include <rime/dict/db_utils.h>
 #include <rime/dict/table_db.h>
@@ -432,6 +433,26 @@ public:
         const char *input = rime->get_input(session_id_);
         LOGD("getInput: '%s'", input ? input : "(null)");
         return input ? input : "";
+    }
+
+    // 组合态应上屏的编码：取 Rime 的 script text，不包含 segment prompt。
+    // 九键 preedit 会附带方案提示（如「〔表情：😮〕」），不能直接提交。
+    std::string getCompositionCommitCode()
+    {
+        if (!session_id_)
+            return "";
+        rime::an<rime::Session> session(rime::Service::instance().GetSession(session_id_));
+        if (!session)
+            return "";
+        rime::Context *ctx = session->context();
+        if (!ctx || !ctx->IsComposing())
+            return "";
+        std::string text = ctx->composition().GetScriptText(false);
+        // candidate preedit 里 \t 之后是方案提示，不属于编码。
+        auto tab = text.find('\t');
+        if (tab != std::string::npos)
+            text.erase(tab);
+        return text;
     }
 
     void getCandidates(std::vector<std::string> &candidates)
@@ -1809,6 +1830,16 @@ extern "C"
         jobject thiz)
     {
         return env->NewStringUTF(Rime::Instance().getInput());
+    }
+
+    // 获取组合态应上屏的编码（不含方案 prompt）
+    JNIEXPORT jstring JNICALL
+    Java_com_kingzcheung_xime_rime_RimeEngine_nativeGetCompositionCommitCode(
+        JNIEnv *env,
+        jobject thiz)
+    {
+        std::string code = Rime::Instance().getCompositionCommitCode();
+        return env->NewStringUTF(code.c_str());
     }
 
     // 选择候选词

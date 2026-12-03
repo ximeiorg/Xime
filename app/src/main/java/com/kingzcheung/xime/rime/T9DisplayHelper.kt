@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.rime
 
+import com.kingzcheung.xime.dictionary.SyllableForms
 import com.kingzcheung.xime.util.PreeditMergeHelper
 
 /** T9 模式下 UI 展示状态：包含展示文本、候选列表和 composing 标志 */
@@ -54,6 +55,18 @@ fun buildT9DisplayState(
         isComposing = inputText.isNotEmpty() || partialTexts.isNotEmpty(),
     )
 }
+
+/**
+ * T9 回车提交的完整文本。
+ *
+ * partial commit 累积文本与当前编码是独立片段，必须直接拼接、不能走展示层
+ * 的去重合并（会吞掉重复词）；当前编码不带方案 prompt，只需还原无调拼音
+ * 并去掉音节分隔符。
+ */
+fun t9CommitText(partialTexts: List<String>, currentCode: String): String =
+    SyllableForms.plain(partialTexts.joinToString("") + currentCode)
+        .replace(" ", "")
+        .replace("'", "")
 
 /**
  * 解析 RIME 原始候选词列表中与用户选中候选词对应的 index。
