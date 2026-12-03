@@ -253,6 +253,34 @@ speller:
     }
 
     @Test
+    fun `applyCustomPhraseTranslator migrates legacy unmarked block`() {
+        // 旧版无标记插入，直接再插一遍会让翻译器被加两次；必须收编进托管块
+        val dir = createTempDir()
+        val file = File(dir, "wubi86.custom.yaml")
+        file.writeText(
+            """patch:
+  "engine/translators/+":
+    - table_translator@custom_phrase
+  "custom_phrase":
+    dictionary: ""
+    user_dict: custom_phrase
+    db_class: stabledb
+    enable_completion: false
+    enable_sentence: false
+    initial_quality: 99
+  menu/page_size: 8
+""",
+            Charsets.UTF_8,
+        )
+        PersonalDictManager.applyCustomPhraseTranslator(dir, "wubi86", "custom_phrase")
+        val text = file.readText(Charsets.UTF_8)
+        assertEquals(1, text.split("table_translator@custom_phrase").size - 1)
+        assertEquals(1, text.split("\"custom_phrase\":").size - 1)
+        assertTrue(text.contains("xime:custom-phrase"))
+        assertTrue(text.contains("menu/page_size: 8"))
+    }
+
+    @Test
     fun `applyCustomPhraseTranslator preserves existing patches`() {
         val dir = createTempDir()
         val file = File(dir, "pinyin_simp.custom.yaml")

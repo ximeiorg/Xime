@@ -833,6 +833,16 @@ class RimeEngine {
     private external fun nativeSwitchSchema(schemaId: String): Boolean
     private external fun nativeEnsureT9SchemaPatches(schemaId: String): Boolean
 
+    /** 校验一份 YAML 能否被 librime 解析（部署前守卫用）。 */
+    private external fun nativeValidateConfigFile(path: String): Boolean
+
+    /** 文件能否被 librime 解析；native 未就绪时保守返回 true（不阻断部署）。 */
+    fun validateConfigFile(path: String): Boolean = try {
+        nativeValidateConfigFile(path)
+    } catch (_: Throwable) {
+        true
+    }
+
     /**
      * 部署后主动触发：遍历已部署 schema 目录，对每个方案调用 nativeEnsureT9SchemaPatches。
      * native 内部 Phase 1 会判定并跳过非 T9 方案（幂等无害）；

@@ -123,6 +123,30 @@ class ImportedDictManagerTest {
     }
 
     @Test
+    fun `adopt merges third-party packs append block into ours`() {
+        // 第三方 custom.yaml 自带同名 packs/+ 时，两个同名 YAML 键会互相覆盖，
+        // 必须先收编进托管块再统一写一份。
+        val text = "patch:\n" +
+            "  \"translator/packs/+\":\n" +
+            "    - third_party_dict\n" +
+            "  menu/page_size: 7\n"
+
+        val (cleaned, adopted) = ImportedDictManager.adoptOutsideAppendPacks(text, "translator")
+
+        assertEquals(listOf("third_party_dict"), adopted)
+        assertFalse(cleaned.contains("third_party_dict"))
+        assertTrue(cleaned.contains("menu/page_size: 7"))
+    }
+
+    @Test
+    fun `adopt ignores unrecognized inline form`() {
+        val text = "patch:\n  \"translator/packs/+\": [third_party]\n"
+        val (cleaned, adopted) = ImportedDictManager.adoptOutsideAppendPacks(text, "translator")
+        assertEquals(emptyList<String>(), adopted)
+        assertEquals(text, cleaned)
+    }
+
+    @Test
     fun `parsePacks reads list under translator section`() {
         val schema = """
             speller:
@@ -204,6 +228,31 @@ class ImportedDictManagerTest {
         )
 
         assertNull(ImportedDictManager.parseMainTranslator("engine:\n  translators:\n    - punct_translator\n"))
+    }
+
+    @Test
+    fun `t9 schema is importable when its main translator is script_translator`() {
+        // issue #1369：内置拼音九键的 translators 也是 script_translator，
+        // 旧版按 id 前缀排除导致它无法挂载导入词库。
+        val t9Schema = """
+            engine:
+              translators:
+                - t9_date_translator
+                - punct_translator
+                - script_translator
+        """.trimIndent()
+        assertTrue(ImportedDictManager.isPinyinSchema("t9_pinyin", t9Schema))
+        assertTrue(ImportedDictManager.isPinyinSchema("wanxiang_t9", t9Schema))
+
+        val tableSchema = """
+            engine:
+              translators:
+                - punct_translator
+                - table_translator
+        """.trimIndent()
+        assertFalse(ImportedDictManager.isPinyinSchema("t9_wubi", tableSchema))
+        assertFalse(ImportedDictManager.isPinyinSchema("handwriting", t9Schema))
+        assertFalse(ImportedDictManager.isPinyinSchema("t9_pinyin", null))
     }
 
 }

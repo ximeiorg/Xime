@@ -13,6 +13,7 @@ import com.kingzcheung.xime.data.db.ImportedLexiconEntity
 import com.kingzcheung.xime.data.db.XimeDatabase
 import com.kingzcheung.xime.lexicon.ParsedLexicon
 import com.kingzcheung.xime.settings.DictEntry
+import com.kingzcheung.xime.settings.SchemaCustomPatch
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +60,11 @@ object ImportedDictManager {
         val codeSystem: String = "PINYIN",
         /** 停用后保留文件和记录，只从 packs 托管块里摘掉。 */
         val enabled: Boolean = true,
+        /**
+         * 编译产物比原词库少的条数（方案音节表不接受的编码会被 librime 丢弃）。
+         * 只在导入当次有意义，不落库。
+         */
+        val droppedCount: Int = 0,
     )
 
     @Serializable
@@ -163,6 +169,20 @@ object ImportedDictManager {
         }
     }
 
+    /**
+     * 按 DB 里的绑定重写各方案的导入词库托管块。
+     *
+     * 部署前调用：`custom.yaml` 坏档被守卫删除后，这里能把块重建回来；
+     * 平时也顺手纠正被外部工具改乱的块（幂等）。
+     */
+    suspend fun reconcileManagedBlocks(context: Context): Result<Unit> = runCatching {
+        val all = list(context)
+        val schemes = all.flatMap { it.attachedSchemas }.distinct()
+        if (schemes.isNotEmpty()) {
+            applyPacksForSchemes(context, schemes, all)
+        }
+    }
+
     /** 删除一本导入词库：摘掉 packs、删派生词典、部署、更新清单。 */
     suspend fun delete(context: Context, id: String): Result<Unit> = runCatching {
         val all = list(context)
@@ -245,7 +265,12 @@ object ImportedDictManager {
                         ?.namespaces?.get(schemeId)
                     ?: "translator"
                 val custom = File(rimeDir, "$schemeId.custom.yaml")
-                val original = if (custom.isFile) custom.readText(Charsets.UTF_8) else null
+                // 块外若已有同名 "packs/+"（第三方方案自带），先收编进我们的块，
+                // 否则 YAML 重复键会让其中一边静默丢失。
+                val (original, adopted) = adoptOutsideAppendPacks(
+                    SchemaCustomPatch.readText(custom),
+                    namespace,
+                )
                 val packs = records
                     .filter {
                         it.enabled && schemeId in it.attachedSchemas &&
@@ -266,22 +291,21 @@ object ImportedDictManager {
                 val validDeclared = declared.filter { File(rimeDir, "$it.dict.yaml").isFile }
                 val hasDangling = validDeclared.size != declared.size
                 val finalPacks = if (hasDangling) {
-                    (validDeclared + packs).distinct()
+                    (validDeclared + adopted + packs).distinct()
                 } else {
-                    packs
+                    (adopted + packs).distinct()
                 }
 
-                if (original == null && finalPacks.isEmpty()) continue
-                backups += CustomBackup(custom, original)
-                custom.parentFile?.mkdirs()
-                custom.writeText(
+                if (original.isBlank() && finalPacks.isEmpty()) continue
+                backups += CustomBackup(custom, original.ifBlank { null })
+                SchemaCustomPatch.write(
+                    custom,
                     upsertManagedPackBlock(
-                        original ?: "",
+                        original,
                         namespace,
                         finalPacks,
                         replacePacks = hasDangling,
                     ),
-                    Charsets.UTF_8,
                 )
             }
         } catch (e: Exception) {
@@ -297,7 +321,7 @@ object ImportedDictManager {
             if (original == null) {
                 backup.file.delete()
             } else {
-                backup.file.writeText(original, Charsets.UTF_8)
+                SchemaCustomPatch.write(backup.file, original)
             }
         }
     }
@@ -391,48 +415,74 @@ object ImportedDictManager {
         /** true = 直接覆盖 `packs`；false = 追加到现有 `packs`。 */
         replacePacks: Boolean = false,
     ): String {
-        val without = removeManagedBlock(original)
-        val cleaned = without.trimEnd()
         if (packNames.isEmpty()) {
-            return if (cleaned.isBlank()) "" else "$cleaned\n"
+            return SchemaCustomPatch.removeBlock(original, SchemaCustomPatch.IMPORTED_DICTS)
         }
         packNames.forEach {
             require(it.matches(Regex("[A-Za-z0-9_-]+"))) { "非法 packs 项：$it" }
         }
-
         val key = if (replacePacks) {
             "\"$namespace/packs\""
         } else {
             "\"$namespace/packs/+\""
         }
-        val block = buildString {
-            append("  ").append(BLOCK_START).append('\n')
+        val body = buildString {
             append("  ").append(key).append(":\n")
             packNames.distinct().forEach { append("    - ").append(it).append('\n') }
-            append("  ").append(BLOCK_END)
         }
-
-        if (cleaned.isBlank()) return "patch:\n$block\n"
-
-        val inlineEmpty = Regex("(?m)^patch:[ \\t]*\\{[ \\t]*\\}[ \\t]*$")
-        val base = if (inlineEmpty.containsMatchIn(cleaned)) {
-            inlineEmpty.replaceFirst(cleaned, "patch:")
-        } else {
-            cleaned
-        }
-        val patchLine = Regex("(?m)^patch:[ \\t]*(?:#.*)?$").find(base)
-            ?: return "$base\n\npatch:\n$block\n"
-        val insertAt = patchLine.range.last + 1
-        return base.substring(0, insertAt) + "\n" + block + base.substring(insertAt) + "\n"
+        return SchemaCustomPatch.replaceBlock(
+            original,
+            SchemaCustomPatch.IMPORTED_DICTS,
+            body,
+        )
     }
 
-    internal fun removeManagedBlock(text: String): String {
-        val pattern = Regex(
-            "(?ms)^[ \\t]*${Regex.escape(BLOCK_START)}.*?^[ \\t]*${Regex.escape(BLOCK_END)}[ \\t]*\\r?\\n?"
-        )
-        return pattern.replace(text, "")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trimEnd()
+    internal fun removeManagedBlock(text: String): String =
+        SchemaCustomPatch.removeBlock(text, SchemaCustomPatch.IMPORTED_DICTS)
+
+    /**
+     * 把托管块**之外**已有的 `<namespace>/packs/+` 收编进来。
+     *
+     * 第三方方案自带的 custom.yaml 可能也写了同名键，而我们只能用文本块追加；
+     * 两个同名 YAML 键会互相覆盖（后写者赢），必须合并成一份。只认最规矩的
+     * 块状列表写法，其余形态原样保留并记日志，避免误伤第三方内容。
+     *
+     * @return 摘掉块外 packs/+ 之后的文本 + 收编到的词库名
+     */
+    internal fun adoptOutsideAppendPacks(
+        text: String,
+        namespace: String,
+    ): Pair<String, List<String>> {
+        val withoutOurs = SchemaCustomPatch.removeBlock(text, SchemaCustomPatch.IMPORTED_DICTS)
+        if (withoutOurs.isBlank()) return text to emptyList()
+
+        val keyLine = Regex("""^[ ]{2}"?${Regex.escape(namespace)}/packs/\+"?[ \t]*:[ \t]*$""")
+        val items = ArrayList<String>()
+        val kept = ArrayList<String>()
+        val lines = withoutOurs.lines()
+        var i = 0
+        var found = false
+        while (i < lines.size) {
+            if (!found && keyLine.matches(lines[i])) {
+                found = true
+                i++
+                while (i < lines.size && lines[i].trim().startsWith("- ")) {
+                    items += lines[i].trim().removePrefix("- ").trim().trim('"', '\'')
+                    i++
+                }
+                continue
+            }
+            kept += lines[i]
+            i++
+        }
+        if (!found) return text to emptyList()
+        if (items.isEmpty() || items.any { !it.matches(Regex("[A-Za-z0-9_-]+")) }) {
+            FileLogger.w(TAG, "skip adopting unrecognized packs/+ block (namespace=$namespace)")
+            return text to emptyList()
+        }
+        val cleaned = kept.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trimEnd() + "\n"
+        FileLogger.i(TAG, "adopted external packs/+ entries: $items")
+        return cleaned to items
     }
 
     /**
@@ -508,11 +558,22 @@ object ImportedDictManager {
     }
 
     internal fun isPinyinScheme(context: Context, schemaId: String): Boolean {
-        if (schemaId.startsWith("t9") || schemaId.contains("handwriting")) return false
         val schemaText = runCatching {
             File(SchemaManager.getRimeDir(context), "$schemaId.schema.yaml")
                 .readText(Charsets.UTF_8)
-        }.getOrNull() ?: return false
+        }.getOrNull()
+        return isPinyinSchema(schemaId, schemaText)
+    }
+
+    /**
+     * 按翻译器类型判定能否挂拼音词库（可单测）。
+     *
+     * 九键（t9*）方案同样是 script_translator，packs 一样能挂；旧版按 id 前缀
+     * 直接排除，导致内置「拼音九键」根本不出现在挂载方案列表里。
+     */
+    internal fun isPinyinSchema(schemaId: String, schemaText: String?): Boolean {
+        if (schemaId.contains("handwriting")) return false
+        if (schemaText.isNullOrBlank()) return false
         return parseMainTranslator(schemaText)?.component == "script_translator"
     }
 
@@ -522,6 +583,32 @@ object ImportedDictManager {
         return runCatching {
             parseMainTranslator(schemaFile.readText(Charsets.UTF_8))
         }.getOrNull()
+    }
+
+    /** 把词条编码改写成目标方案词典实际使用的音节形式；无带调方案时原样返回。 */
+    private fun normalizeEntries(
+        rimeDir: File,
+        schemeId: String?,
+        entries: List<DictEntry>,
+    ): List<DictEntry> {
+        if (schemeId == null || entries.isEmpty()) return entries
+        val forms = runCatching {
+            SyllableForms.resolve(rimeDir, schemeId, entries.map { it.code })
+        }.getOrElse {
+            FileLogger.w(TAG, "resolve syllable forms for $schemeId failed: ${it.message}")
+            return entries
+        }
+        if (forms.isEmpty()) return entries
+        var changed = 0
+        val out = entries.map { entry ->
+            val code = SyllableForms.rewriteCode(entry.code, forms)
+            if (code != entry.code) changed++
+            if (code == entry.code) entry else entry.copy(code = code)
+        }
+        if (changed > 0) {
+            FileLogger.i(TAG, "normalized $changed/${entries.size} codes for $schemeId")
+        }
+        return out
     }
 
     private suspend fun importEntries(
@@ -555,7 +642,10 @@ object ImportedDictManager {
         val backups = mutableListOf<CustomBackup>()
         try {
             Log.i(TAG, "importEntries id=$id schemes=$schemeIds")
-            writeDictYaml(dictFile, id, entries, sourceName)
+            // 方案的词典编码可能带声调（万象 `dàn`），外部词库是无调拼音（`dan`）；
+            // 不改写的话 librime 会以 invalid syllable 整条丢弃。
+            val normalized = normalizeEntries(rimeDir, schemeIds.firstOrNull(), entries)
+            writeDictYaml(dictFile, id, normalized, sourceName)
             backups += applyPacksForSchemes(
                 context = context,
                 schemeIds = schemeIds,
@@ -582,8 +672,22 @@ object ImportedDictManager {
                 }
             }
 
+            // 编译产物条数少于原词库：说明有编码不被方案音节表接受（librime 已丢弃）。
+            var dropped = 0
+            if (schemeIds.isNotEmpty()) {
+                val compiled = tableEntryCount(File(rimeDir, "build/$id.table.bin"))
+                if (compiled != null && compiled < normalized.size) {
+                    dropped = normalized.size - compiled
+                    FileLogger.w(
+                        TAG,
+                        "compiled $compiled < imported ${normalized.size} " +
+                            "($dropped entries dropped by syllabary check)",
+                    )
+                }
+            }
+
             dao(context).upsert(record.toEntity())
-            return record
+            return record.copy(droppedCount = dropped)
         } catch (e: Exception) {
             Log.e(TAG, "importEntries failed: ${e.message}", e)
             dictFile.delete()
@@ -603,6 +707,14 @@ object ImportedDictManager {
         if (selected.isEmpty()) throw IOException(tr(R.string.s_ciku_xuanzefangan))
         val old = all[index]
         val namespaces = resolveNamespaces(context, selected)
+        // 改绑到带调方案（万象）时，派生词典的编码也要跟着换写法，否则会被整条丢弃。
+        runCatching {
+            SyllableForms.normalizeDictFile(
+                SchemaManager.getRimeDir(context),
+                selected.first(),
+                File(SchemaManager.getRimeDir(context), "${old.id}.dict.yaml"),
+            )
+        }.onFailure { FileLogger.w(TAG, "normalize dict codes on rebind failed: ${it.message}") }
         val updated = all.toMutableList()
         // 首次给未挂载词库绑定方案时自动启用。
         updated[index] = old.copy(

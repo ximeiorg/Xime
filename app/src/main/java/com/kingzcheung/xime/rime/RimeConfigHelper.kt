@@ -111,17 +111,21 @@ object RimeConfigHelper {
                 engine.initialize(userDataDir, sharedDataDir)
             }
 
+            // 补丁文件坏档会让 librime 静默丢弃整份 patch，先修复再部署。
+            val customRepaired = repairBrokenCustomYaml(SchemeFiles.rimeDir(context))
+
             // 部署中断留下的半成品产物 mtime 比源文件新，维护会当作“已是最新”跳过，
             // 必须先删掉才会重编。
             val brokenRemoved = removeBrokenBuildArtifacts(File(context.filesDir, "rime"))
             val missing = missingCompiledSchemas(context)
             // 冷启动自检每进程一次；有缺失产物/补回基础文件/删过半成品时必须重跑
             if (!fullCheck && startupCheckDone && missing.isEmpty() &&
-                !brokenRemoved && restored == 0
+                !brokenRemoved && restored == 0 && customRepaired == 0
             ) {
                 return true
             }
-            val needFull = fullCheck || restored > 0 || brokenRemoved || missing.isNotEmpty()
+            val needFull = fullCheck || restored > 0 || brokenRemoved ||
+                missing.isNotEmpty() || customRepaired > 0
             Log.i(
                 TAG,
                 "Deploying: fullCheck=$needFull, missing=${missing.size}, " +
@@ -154,6 +158,34 @@ object RimeConfigHelper {
             startupCheckDone = true
             return deployed
         }
+    }
+
+    /**
+     * 部署前守卫：`<schema>.custom.yaml` 解析失败时 librime 会**静默丢弃整份补丁**
+     * （部署仍返回成功），表现为「方案看着正常、t9/纠错/词库补丁却全没了」。
+     *
+     * 这里逐个试解析，坏档备份成 `*.broken.<ts>` 后删除，交给后续 ensure pass
+     * 按托管块重建（T9/纠错/导入词库/自定义短语各写各的块）。
+     *
+     * @return 修复的文件数
+     */
+    internal fun repairBrokenCustomYaml(rimeDir: File): Int {
+        val files = rimeDir.listFiles { f ->
+            f.isFile && f.name.endsWith(".custom.yaml")
+        } ?: return 0
+        var repaired = 0
+        for (file in files) {
+            if (RimeEngine.getInstance().validateConfigFile(file.absolutePath)) continue
+            val backup = File(file.parentFile, "${file.name}.broken.${System.currentTimeMillis()}")
+            runCatching { file.copyTo(backup, overwrite = true) }
+            FileLogger.e(
+                TAG,
+                "custom.yaml 解析失败，已备份为 ${backup.name} 并重建：${file.name}",
+            )
+            file.delete()
+            repaired++
+        }
+        return repaired
     }
 
     /**

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "correction_translator.h"
+#include "t9_patch_utils.h"
 
 #define LOG_TAG "CorrectionJNI"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -189,27 +190,10 @@ Java_com_kingzcheung_xime_correction_CorrectionNative_nativeEnsureCorrectedSchem
   ReadFile(custom_path, &custom);
 
   // 目标方案由 Kotlin 侧按配置筛选（xime.yaml correction.schemas）。
-  // 幂等以**补丁版本号**为准：参数（margin/阈值/先验）会随模型演进，老补丁里的
-  // 旧值会覆盖插件默认值（例如旧块的 cross_row_penalty:-0.7 会和新方向先验叠加），
-  // 所以版本不符就必须整段重写，不能只判"注入过没有"。
-  const std::string patch_ver_key = "\"correction/patch_version\": " + std::string(kPatchVersion);
-  const bool up_to_date = custom.find(patch_ver_key) != std::string::npos &&
-                          custom.find(dict_key) != std::string::npos;
-  if (up_to_date)
-    return JNI_FALSE;
-
-  // 先摘掉所有旧的 correction 行（含组件行与词典键），再整段重写
-  std::string stripped;
-  {
-    std::istringstream in(custom);
-    std::string line;
-    while (std::getline(in, line)) {
-      if (line.find("correction/") != std::string::npos ||
-          line.find("correction_translator") != std::string::npos)
-        continue;
-      stripped += line + "\n";
-    }
-  }
+  // 走托管块协议：只维护自己的 `# >>> xime:correction` 块，块外内容原样保留。
+  // 旧版按内容扫描删除所有含 correction/ 的行，会误伤第三方方案自带的 patch。
+  static const char* kBlockBegin = "# >>> xime:correction";
+  static const char* kBlockEnd = "# <<< xime:correction";
 
   const std::vector<std::string> patch_lines = {
       "  \"engine/translators/@before 0\": correction_translator",
@@ -222,26 +206,28 @@ Java_com_kingzcheung_xime_correction_CorrectionNative_nativeEnsureCorrectedSchem
       "  \"correction/patch_version\": " + std::string(kPatchVersion),
       "  " + dict_key,
   };
+  std::string body;
+  for (const auto& line : patch_lines) body += line + "\n";
 
-  std::string base = stripped;
-  while (!base.empty() && (base.back() == '\n' || base.back() == '\r' || base.back() == ' '))
-    base.pop_back();
-  if (base.size() >= 3 && base.substr(base.size() - 3) == "...")
-    base.resize(base.size() - 3);
-
-  std::string patch_content;
-  for (const auto& line : patch_lines)
-    patch_content += line + "\n";
-
-  std::string out;
-  if (base.empty()) {
-    out = "patch:\n" + patch_content;
-  } else if (base.find("patch:") != std::string::npos) {
-    out = base + "\n" + patch_content;
-  } else {
-    out = base + "\n\npatch:\n" + patch_content;
+  // 首次迁移：摘掉旧版无标记的 correction 行（仅这一次）。
+  std::string base = custom;
+  if (!rime::t9_patch_utils::ReadManagedBlock(custom, kBlockBegin, kBlockEnd).has_value()) {
+    std::string stripped;
+    std::istringstream in(custom);
+    std::string line;
+    while (std::getline(in, line)) {
+      if (line.find("correction/") != std::string::npos ||
+          line.find("correction_translator") != std::string::npos)
+        continue;
+      stripped += line + "\n";
+    }
+    base = stripped;
   }
-  if (!WriteFile(custom_path, out)) {
+
+  const std::string next =
+      rime::t9_patch_utils::ReplaceManagedBlock(base, kBlockBegin, kBlockEnd, body);
+  if (next == custom) return JNI_FALSE;
+  if (!WriteFile(custom_path, next)) {
     LOGE("failed to write %s", custom_path.c_str());
     return JNI_FALSE;
   }

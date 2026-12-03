@@ -10,6 +10,9 @@
 
 using rime::t9_patch_utils::EvaluatePacksState;
 using rime::t9_patch_utils::HasPreeditLuaFilter;
+using rime::t9_patch_utils::NormalizeImportedDictsBlock;
+using rime::t9_patch_utils::ReadManagedBlock;
+using rime::t9_patch_utils::ReplaceManagedBlock;
 using rime::t9_patch_utils::PacksState;
 using rime::t9_patch_utils::SanitizePackName;
 using rime::t9_patch_utils::StripPacksLines;
@@ -104,6 +107,131 @@ TEST(T9PatchUtilsTest, Strip_No_Packs_Line_Keeps_Content) {
   EXPECT_EQ(stripped.find("translator/packs"), std::string::npos);
 }
 
+// ── 导入词库托管块（issue #1369：九键挂载导入词库后左侧候选区失效）──
+//
+// ImportedDictManager 用 "translator/packs/+": 追加语义挂在注释块里；
+// T9 补丁逻辑必须整体跳过该块，否则会把键行当畸形剥掉、留下孤立列表项，
+// 整份 custom.yaml 解析失败 → t9_processor 等补丁全部失效。
+
+static const std::string kImportedBlock =
+    "  # >>> xime-imported-dicts\n"
+    "  \"translator/packs/+\":\n"
+    "    - xime_import_ab12cd34\n"
+    "  # <<< xime-imported-dicts\n";
+
+TEST(T9PatchUtilsTest, Evaluate_Skips_Imported_Dicts_Block) {
+  const std::string content =
+      "patch:\n" + kImportedBlock +
+      "  \"engine/processors/@before 0\": t9_processor\n";
+  std::string name = "sentinel";
+  EXPECT_EQ(EvaluatePacksState(content, &name), PacksState::kMissing);
+  EXPECT_EQ(name, "sentinel");  // 不得把块内 packs/+ 误当个人词库提取
+}
+
+TEST(T9PatchUtilsTest, Evaluate_Keeps_Personal_Pack_Beside_Imported_Block) {
+  const std::string content =
+      "patch:\n" + kImportedBlock +
+      "  \"translator/packs\": [\"user_wanxiang_t9\"]\n";
+  std::string name;
+  EXPECT_EQ(EvaluatePacksState(content, &name), PacksState::kKeep);
+  EXPECT_EQ(name, "user_wanxiang_t9");
+}
+
+TEST(T9PatchUtilsTest, Strip_Keeps_Imported_Dicts_Block) {
+  const std::string content =
+      "patch:\n" + kImportedBlock +
+      "  \"translator/packs\": [\"user_\"\"\"]\n";
+  const std::string stripped = StripPacksLines(content);
+  EXPECT_NE(stripped.find("xime_import_ab12cd34"), std::string::npos);
+  EXPECT_NE(stripped.find("xime-imported-dicts"), std::string::npos);
+  EXPECT_EQ(stripped.find("user_\""), std::string::npos);  // 畸形行仍被清掉
+}
+
+TEST(T9PatchUtilsTest, Strip_Drops_Children_Of_Removed_Key) {
+  // 块状列表形态：键行与其子项必须一起删，否则残留 "- user_bad" 使 YAML 失效
+  const std::string content =
+      "patch:\n"
+      "  \"translator/packs\":\n"
+      "    - user_bad\n"
+      "  \"engine/filters/@before 0\": t9_filter\n";
+  const std::string stripped = StripPacksLines(content);
+  EXPECT_EQ(stripped.find("user_bad"), std::string::npos);
+  EXPECT_NE(stripped.find("t9_filter"), std::string::npos);
+}
+
+TEST(T9PatchUtilsTest, Normalize_Repairs_Orphan_Items) {
+  // 旧版误剥后的真实形态：键行没了，只剩孤立列表项
+  const std::string broken =
+      "patch:\n"
+      "  # >>> xime-imported-dicts\n"
+      "    - xime_import_ab12cd34\n"
+      "  # <<< xime-imported-dicts\n"
+      "  \"engine/processors/@before 0\": t9_processor\n";
+  const std::string fixed = NormalizeImportedDictsBlock(broken);
+  EXPECT_NE(fixed.find("  \"translator/packs/+\":\n"), std::string::npos);
+  EXPECT_NE(fixed.find("    - xime_import_ab12cd34\n"), std::string::npos);
+  EXPECT_NE(fixed.find("t9_processor"), std::string::npos);
+  EXPECT_EQ(NormalizeImportedDictsBlock(fixed), fixed);  // 幂等
+}
+
+TEST(T9PatchUtilsTest, Normalize_Noop_On_Healthy_Block) {
+  const std::string content =
+      "patch:\n" + kImportedBlock +
+      "  \"engine/processors/@before 0\": t9_processor\n";
+  EXPECT_EQ(NormalizeImportedDictsBlock(content), content);
+}
+
+TEST(T9PatchUtilsTest, Normalize_Noop_Without_Markers) {
+  const std::string content =
+      "patch:\n"
+      "  \"translator/packs\": [\"user_t9\"]\n";
+  EXPECT_EQ(NormalizeImportedDictsBlock(content), content);
+}
+
+TEST(T9PatchUtilsTest, Normalize_Noop_When_End_Marker_Missing) {
+  const std::string content =
+      "patch:\n"
+      "  # >>> xime-imported-dicts\n"
+      "  \"translator/packs/+\":\n"
+      "    - xime_import_ab12cd34\n";
+  EXPECT_EQ(NormalizeImportedDictsBlock(content), content);
+}
+
+TEST(T9PatchUtilsTest, Normalize_Removes_Empty_Block) {
+  const std::string content =
+      "patch:\n"
+      "  # >>> xime-imported-dicts\n"
+      "  # <<< xime-imported-dicts\n"
+      "  \"engine/processors/@before 0\": t9_processor\n";
+  const std::string fixed = NormalizeImportedDictsBlock(content);
+  EXPECT_EQ(fixed.find("xime-imported-dicts"), std::string::npos);
+  EXPECT_NE(fixed.find("t9_processor"), std::string::npos);
+}
+
+TEST(T9PatchUtilsTest, Normalize_Dedupes_And_Drops_Illegal_Names) {
+  const std::string content =
+      "patch:\n"
+      "  # >>> xime-imported-dicts\n"
+      "    - xime_import_a\n"
+      "    - xime_import_a\n"
+      "    - xime_import_b\n"
+      "  # <<< xime-imported-dicts\n";
+  const std::string fixed = NormalizeImportedDictsBlock(content);
+  EXPECT_EQ(fixed.find("xime_import_a"), fixed.rfind("xime_import_a"));
+  EXPECT_NE(fixed.find("xime_import_b"), std::string::npos);
+}
+
+TEST(T9PatchUtilsTest, Normalize_Parses_Inline_List_Form) {
+  const std::string content =
+      "patch:\n"
+      "  # >>> xime-imported-dicts\n"
+      "  \"translator/packs/+\": [xime_import_a, \"xime_import_b\"]\n"
+      "  # <<< xime-imported-dicts\n";
+  const std::string fixed = NormalizeImportedDictsBlock(content);
+  EXPECT_NE(fixed.find("    - xime_import_a\n"), std::string::npos);
+  EXPECT_NE(fixed.find("    - xime_import_b\n"), std::string::npos);
+}
+
 // ── HasPreeditLuaFilter（isDisplayOriginalPreedit 默认值启发式）──
 
 TEST(T9PatchUtilsTest, PreeditFilter_Detects_Wanxiang_Schema) {
@@ -167,4 +295,56 @@ TEST(T9PatchUtilsTest, PreeditFilter_Ignores_Doc_Example_In_Comment) {
 
 TEST(T9PatchUtilsTest, PreeditFilter_Empty_Content) {
   EXPECT_FALSE(HasPreeditLuaFilter(""));
+}
+
+// ── 通用托管块（与 Kotlin SchemaCustomPatch 同一协议）──
+
+static const char* kBegin = "# >>> xime:t9";
+static const char* kEnd = "# <<< xime:t9";
+
+TEST(T9ManagedBlockTest, Read_Returns_Body_And_Nullopt_When_Missing) {
+  const std::string text =
+      "patch:\n"
+      "  # >>> xime:t9\n"
+      "  \"a\": 1\n"
+      "  # <<< xime:t9\n";
+  auto body = ReadManagedBlock(text, kBegin, kEnd);
+  ASSERT_TRUE(body.has_value());
+  EXPECT_NE(body->find("\"a\": 1"), std::string::npos);
+  EXPECT_FALSE(ReadManagedBlock("patch:\n  b: 2\n", kBegin, kEnd).has_value());
+}
+
+TEST(T9ManagedBlockTest, Replace_Creates_Block_And_Keeps_Others) {
+  const std::string text = "patch:\n  menu/page_size: 7\n";
+  const std::string next = ReplaceManagedBlock(text, kBegin, kEnd, "  \"a\": 1\n");
+  EXPECT_NE(next.find("# >>> xime:t9"), std::string::npos);
+  EXPECT_NE(next.find("  \"a\": 1"), std::string::npos);
+  EXPECT_NE(next.find("menu/page_size: 7"), std::string::npos);
+  // 幂等
+  EXPECT_EQ(ReplaceManagedBlock(next, kBegin, kEnd, "  \"a\": 1\n"), next);
+}
+
+TEST(T9ManagedBlockTest, Replace_Empty_Body_Removes_Block) {
+  const std::string text =
+      "patch:\n"
+      "  # >>> xime:t9\n"
+      "  \"a\": 1\n"
+      "  # <<< xime:t9\n"
+      "  menu/page_size: 7\n";
+  const std::string next = ReplaceManagedBlock(text, kBegin, kEnd, "");
+  EXPECT_EQ(next.find("xime:t9"), std::string::npos);
+  EXPECT_NE(next.find("menu/page_size: 7"), std::string::npos);
+}
+
+TEST(T9ManagedBlockTest, Two_Blocks_Coexist) {
+  const std::string a = ReplaceManagedBlock("", "# >>> xime:t9", "# <<< xime:t9", "  \"a\": 1\n");
+  const std::string b = ReplaceManagedBlock(a, "# >>> xime:correction",
+                                           "# <<< xime:correction", "  \"b\": 2\n");
+  EXPECT_NE(b.find("\"a\": 1"), std::string::npos);
+  EXPECT_NE(b.find("\"b\": 2"), std::string::npos);
+  // 改一个不影响另一个
+  const std::string c = ReplaceManagedBlock(b, "# >>> xime:t9", "# <<< xime:t9", "  \"a\": 3\n");
+  EXPECT_NE(c.find("\"a\": 3"), std::string::npos);
+  EXPECT_EQ(c.find("\"a\": 1"), std::string::npos);
+  EXPECT_NE(c.find("\"b\": 2"), std::string::npos);
 }

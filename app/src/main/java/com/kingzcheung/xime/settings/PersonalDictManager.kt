@@ -160,40 +160,48 @@ object PersonalDictManager {
         }
     }
 
-    // 为方案添加 custom_phrase 翻译器（独立于主词典音节表）
+    /**
+     * 为方案添加 custom_phrase 翻译器（独立于主词典音节表）。
+     *
+     * 走 [SchemaCustomPatch] 托管块：只动自己的块，不碰第三方方案自带的 patch。
+     * 老版本把这段直接插在 `patch:` 下、没有标记，先摘掉再写块，避免重复注入
+     * （重复的 `engine/translators/+` 会让同一个翻译器被加两次）。
+     */
     internal fun applyCustomPhraseTranslator(rimeDir: java.io.File, schemaId: String, dictName: String) {
         val customFile = java.io.File(rimeDir, "${schemaId}.custom.yaml")
-        if (customFile.exists()) {
-            val text = customFile.readText(Charsets.UTF_8)
-            if (text.contains("table_translator@custom_phrase")) return
+        val original = SchemaCustomPatch.readText(customFile)
+        val migrated = stripLegacyCustomPhrase(original)
+        if (migrated != original) {
+            SchemaCustomPatch.write(customFile, migrated)
         }
-        insertUnderPatch(customFile, """  "engine/translators/+":
-    - table_translator@custom_phrase
-  "custom_phrase":
-    dictionary: ""
-    user_dict: $dictName
-    db_class: stabledb
-    enable_completion: false
-    enable_sentence: false
-    initial_quality: 99
-""")
+        val body = buildString {
+            append("  \"engine/translators/+\":\n")
+            append("    - table_translator@custom_phrase\n")
+            append("  \"custom_phrase\":\n")
+            append("    dictionary: \"\"\n")
+            append("    user_dict: ").append(dictName).append('\n')
+            append("    db_class: stabledb\n")
+            append("    enable_completion: false\n")
+            append("    enable_sentence: false\n")
+            append("    initial_quality: 99\n")
+        }
+        SchemaCustomPatch.upsert(customFile, SchemaCustomPatch.CUSTOM_PHRASE, body)
     }
 
-    /** 在 YAML 的 `patch:` 块下增量插入内容，不覆盖已有配置。 */
-    private fun insertUnderPatch(file: java.io.File, content: String) {
-        if (!file.exists()) {
-            file.writeText("patch:\n$content", Charsets.UTF_8)
-            return
-        }
-        val text = file.readText(Charsets.UTF_8)
-        val cleaned = text.trimEnd('\n', '\r', ' ').removeSuffix("...").trimEnd()
-        val patchLine = Regex("^patch:", RegexOption.MULTILINE).find(cleaned)
-        if (patchLine != null) {
-            val at = patchLine.range.last + 1
-            file.writeText(cleaned.substring(0, at) + "\n$content" + cleaned.substring(at) + "\n", Charsets.UTF_8)
-        } else {
-            file.writeText("$cleaned\n\npatch:\n$content", Charsets.UTF_8)
-        }
+    /**
+     * 摘掉旧版无标记的 custom_phrase 补丁段。
+     *
+     * 旧格式固定为 `"engine/translators/+"` + `- table_translator@custom_phrase`
+     * + `"custom_phrase":` 子块，整段匹配才摘，避免误伤第三方自己的 custom_phrase 配置。
+     */
+    internal fun stripLegacyCustomPhrase(text: String): String {
+        val legacy = Regex(
+            "(?m)^[ ]{2}\"engine/translators/\\+\":[ \t]*\r?\n" +
+                "[ ]{4}-[ ]*table_translator@custom_phrase[ \t]*\r?\n" +
+                "[ ]{2}\"custom_phrase\":[ \t]*\r?\n" +
+                "(?:[ ]{4}.*\r?\n)+"
+        )
+        return legacy.replace(text, "")
     }
 
     private const val STABLEDB_HEADER = """# Rime table
