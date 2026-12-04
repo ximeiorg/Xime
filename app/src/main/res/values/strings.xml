@@ -976,6 +976,8 @@
     <string name="s_zaixian">在线</string>
     <string name="s_baochiyinqingchangzhu">保持引擎常驻</string>
     <string name="s_yuyinjieshuhoumoxingbuzidongsh_2ea8d">语音结束后模型不自动释放（约150MB常驻内存），闲置后再用免重新加载，响应更快</string>
+    <string name="s_yuyinjieweizidongbubiaodian">语音结尾自动补标点</string>
+    <string name="s_guanbihouzhizuowenbenzhenggui">关闭后只做文本规整，不再补句号或问号，适合聊天短句</string>
     <string name="s_zaixianyuyinshibiefuwushangzhi_1752c">在线语音识别服务商只能同时使用一个</string>
     <string name="s_dangqianfuwu">当前服务</string>
     <string name="s_guanlichajian">管理插件</string>

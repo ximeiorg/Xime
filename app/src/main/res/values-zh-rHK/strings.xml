@@ -973,6 +973,8 @@
     <string name="s_zaixian">在線</string>
     <string name="s_baochiyinqingchangzhu">保持引擎常駐</string>
     <string name="s_yuyinjieshuhoumoxingbuzidongsh_2ea8d">語音結束後模型不自動釋放（約150MB常駐記憶體），閒置後再用免重新載入，響應更快</string>
+    <string name="s_yuyinjieweizidongbubiaodian">語音結尾自動補標點</string>
+    <string name="s_guanbihouzhizuowenbenzhenggui">關閉後只做文字整理，不再補句號或問號，適合聊天短句</string>
     <string name="s_zaixianyuyinshibiefuwushangzhi_1752c">在線語音辨識服務商只能同時使用一個</string>
     <string name="s_dangqianfuwu">目前服務</string>
     <string name="s_guanlichajian">管理插件</string>
