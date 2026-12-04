@@ -926,6 +926,8 @@ internal object UiTextFallback {
         R.string.s_zaixian to "在线",
         R.string.s_baochiyinqingchangzhu to "保持引擎常驻",
         R.string.s_yuyinjieshuhoumoxingbuzidongsh_2ea8d to "语音结束后模型不自动释放（约150MB常驻内存），闲置后再用免重新加载，响应更快",
+        R.string.s_yuyinjieweizidongbubiaodian to "语音结尾自动补标点",
+        R.string.s_guanbihouzhizuowenbenzhenggui to "关闭后只做文本规整，不再补句号或问号，适合聊天短句",
         R.string.s_zaixianyuyinshibiefuwushangzhi_1752c to "在线语音识别服务商只能同时使用一个",
         R.string.s_dangqianfuwu to "当前服务",
         R.string.s_guanlichajian to "管理插件",

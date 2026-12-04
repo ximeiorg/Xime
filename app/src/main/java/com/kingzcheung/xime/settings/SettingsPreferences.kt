@@ -49,6 +49,7 @@ object SettingsPreferences {
     const val KEY_STT_ONLINE_PLUGIN_ID = "stt_online_plugin_id"
     const val KEY_STT_USE_LOCAL = "stt_use_local"
     const val KEY_STT_KEEP_ENGINE_ALIVE = "stt_keep_engine_alive"
+    const val KEY_STT_AUTO_PUNCTUATION = "stt_auto_punctuation"
     const val KEY_STT_DEBUG_RECORD = "stt_debug_record"
     
     /** 默认主题 ID，可从 xime.yaml 的 style.color_scheme 初始化。 */
@@ -537,6 +538,18 @@ object SettingsPreferences {
 
     fun setSttKeepEngineAlive(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_STT_KEEP_ENGINE_ALIVE, enabled).apply()
+    }
+
+    /**
+     * 语音结果末尾是否自动补标点（默认开）。关闭后只做文本规整，
+     * 句末标点交给识别引擎或插件自己输出，适合聊天里一句一发不想要句号的场景。
+     */
+    fun isSttAutoPunctuation(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_STT_AUTO_PUNCTUATION, true)
+    }
+
+    fun setSttAutoPunctuation(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_STT_AUTO_PUNCTUATION, enabled).apply()
     }
 
     /** 是否把语音识别期间的录音写入文件（调试用）。 */

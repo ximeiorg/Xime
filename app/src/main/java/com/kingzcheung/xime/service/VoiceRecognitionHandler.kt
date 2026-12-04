@@ -264,7 +264,7 @@ class VoiceRecognitionHandler(
             resetInputBoxBookkeeping()
             return
         }
-        val punctuatedText = addPunctuation(visibleText)
+        val punctuatedText = finishPunctuation(visibleText)
         commitFinal(ic, punctuatedText, lastWrittenText)
         lastPartialText = ""
         resetInputBoxBookkeeping()
@@ -340,7 +340,7 @@ class VoiceRecognitionHandler(
             reconcileWithInputBox(ic)
             val visibleText = visibleEngineText(cleanText)
             if (visibleText.isNotEmpty()) {
-                commitFinal(ic, addPunctuation(visibleText), lastWrittenText)
+                commitFinal(ic, finishPunctuation(visibleText), lastWrittenText)
             } else {
                 Log.d(TAG, "handleSpeechResult: 内容已被外部消费，跳过提交")
             }
@@ -467,6 +467,14 @@ class VoiceRecognitionHandler(
         result = ASCII_PUNCT_FOLLOWED_LATIN_REGEX.replace(result, "\$1 ")
         result = PERIOD_FOLLOWED_UPPER_REGEX.replace(result, ". ")
         return result
+    }
+
+    /**
+     * 收尾文本的标点处理：默认补句末标点；设置里关掉后只保留 [normalizeAsrText] 的结果，
+     * 不再追加任何标点（也跳过中英标点互转），供聊天短句或自带标点的引擎使用。
+     */
+    private fun finishPunctuation(text: String): String {
+        return if (SettingsPreferences.isSttAutoPunctuation(context)) addPunctuation(text) else text
     }
 
     private fun addPunctuation(text: String): String {

@@ -134,6 +134,33 @@ class VoiceRecognitionHandlerFinishTest {
     }
 
     @Test
+    fun `关闭结尾补标点后最终结果按原文提交`() {
+        whenever(mockPrefs.getBoolean(eq(SettingsPreferences.KEY_STT_AUTO_PUNCTUATION), any<Boolean>()))
+            .thenReturn(false)
+        onPartial.invoke("你好")
+        handler.finishRecognition()
+        onResult.invoke("你好世界再见")
+
+        verify(mockInputConnection).commitText(eq("世界再见"), eq(1))
+        verify(mockInputConnection, never()).commitText(eq("世界再见。"), eq(1))
+        assertEquals(1, voiceCompleteCount)
+    }
+
+    @Test
+    fun `关闭结尾补标点后超时兜底不追加标点`() {
+        whenever(mockPrefs.getBoolean(eq(SettingsPreferences.KEY_STT_AUTO_PUNCTUATION), any<Boolean>()))
+            .thenReturn(false)
+        onPartial.invoke("你好")
+        handler.finishRecognition()
+        runTimeouts()
+
+        // 部分结果即完整文本，没有可补的增量
+        verify(mockInputConnection).finishComposingText()
+        verify(mockInputConnection, never()).commitText(any(), anyInt())
+        assertEquals(1, voiceCompleteCount)
+    }
+
+    @Test
     fun `超时未收到最终结果则回退提交部分结果且忽略迟到的最终结果`() {
         onPartial.invoke("你好")
         handler.finishRecognition()

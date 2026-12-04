@@ -102,6 +102,10 @@ fun SpeechToTextSettingsContent(
         mutableStateOf(SettingsPreferences.isSttKeepEngineAlive(context))
     }
 
+    var autoPunctuation by remember {
+        mutableStateOf(SettingsPreferences.isSttAutoPunctuation(context))
+    }
+
     // 在线插件列表在 IO 组装：isConfigured()（→ 插件 settings.schema）与 extractPluginIcon
     // 都会进插件运行时（QuickJS）。组合期同步调用既阻塞主线程，又会与插件卸载/重载的
     // runtime.close() 竞态（v3.1.0 真机 record："调用 settings.schema: Already closed"）。
@@ -197,6 +201,50 @@ fun SpeechToTextSettingsContent(
                         }
                     }
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 结尾补标点：与引擎无关，须放在本地/在线分支之前（两分支的列表都是 fillMaxSize）
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(R.string.s_yuyinjieweizidongbubiaodian),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = tr(R.string.s_guanbihouzhizuowenbenzhenggui),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                            )
+                        }
+                        Switch(
+                            checked = autoPunctuation,
+                            onCheckedChange = {
+                                autoPunctuation = it
+                                SettingsPreferences.setSttAutoPunctuation(context, it)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (useLocal) {
