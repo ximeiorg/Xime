@@ -10,6 +10,7 @@ import com.kingzcheung.xime.correction.KeyTapLogger
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.resolveRimeCandidateIndex
+import com.kingzcheung.xime.rime.t9CommitText
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
@@ -796,9 +797,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private suspend fun commitComposingInput(candState: CandidateState, schemaId: String) {
         val isT9 = isT9Schema(schemaId)
         val input = if (isT9 && candState.preeditText.isNotEmpty()) {
-            // preedit 是展示形态：rime 用空格渲染音节边界（"kong kong"）、分词键为 '。
-            // 回车上屏的是原始编码，须去掉分隔符（→"kongkong"），空格分隔符不属于用户输入。
-            candState.preeditText.replace(" ", "").replace("'", "")
+            // 展示用 preedit 会被方案提示/声调污染，不能直接提交。提交文本来自
+            // partial 累积 + Rime composition 的纯编码（script text）。
+            t9CommitText(
+                service.t9PartialSegments.map { it.text },
+                service.rimeEngine.getCompositionCommitCode(),
+            )
         } else {
             service.rimeEngine.getInput()
         }
