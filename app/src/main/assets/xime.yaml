@@ -971,6 +971,45 @@ keyboard:
       comma: { tap: { label: "，", value: "," }, swipe_up: { label: "。", value: "." } , long_press: { display: "bubble", values: [{ action: commit, value: "," }, { action: commit, value: "." }] }}
       earth: { tap: { label: "@language", action: "toggle_ascii" }, long_press: { display: "bubble", values: [ { label: "选择输入法", action: "command", value: "show_ime_picker" } ] } }
 
+  # ── 大写数字键盘（对应方案 numbers）──
+  # numbers 方案没有词库，数字与单位都由方案自身的 punctuator 上屏：
+  # 数字键点按经引擎输出壹贰叁…；单位键的 value 是方案 punctuator 的按键，输出形式
+  # 跟随方案菜单里的【壹贰叁 / 一二三】开关（切到一二三即十、百、千）。
+  # 方案里「元/月/亿」「整/之」是同一键的多候选，这里拆成独立键：不配置 keys，
+  # 点按按键面字直接上屏（这几个字在两种模式下写法一致）。
+  numbers_pad:
+    schemas: [numbers]
+    button_layout: standard
+    layout:
+      # 数字行 10 键、单位行 9 键，按行铺满整行
+      row_align: stretch
+      rows:
+        - [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
+        - [拾, 佰, 仟, 万, 元, 月, 亿, 角, 分]
+        - [年, 日, 号, 第, 点, 整, 之, 星期, delete]
+        # 第四行（控制行）：与全键盘同形，缺了就没有空格 / 回车 / 中英切换
+        - [mode_change, space, earth, enter]
+    keys:
+      # 拾/佰/仟 在一二三模式下变为十/百/千，所以固定走方案按键
+      拾: { tap: { value: "s", action: send_rime } }
+      佰: { tap: { value: "b", action: send_rime } }
+      仟: { tap: { value: "q", action: send_rime } }
+      万: { tap: { value: "w", action: send_rime } }
+      角: { tap: { value: "j", action: send_rime } }
+      分: { tap: { value: "f", action: send_rime } }
+      年: { tap: { value: "n", action: send_rime } }
+      日: { tap: { value: "r", action: send_rime } }
+      号: { tap: { value: "h", action: send_rime } }
+      第: { tap: { value: "d", action: send_rime } }
+      点: { tap: { value: ".", action: send_rime } }
+      星期: { width: 1.4, tap: { value: "x", action: send_rime } }
+      # ── 功能键（合并键段不继承 qwerty 段的手势，必须在此定义）──
+      delete: { tap: { action: delete }, long_press: { values: [ { action: delete, label: "删除" } ] }, swipe_up: { action: clear_all, label: "上滑清空" }, swipe_down: { action: undo_clear, label: "下滑撤回" }, swipe_left: { action: command, value: clear_composition }, swipe_right: { action: command, value: clear_composition } }
+      mode_change: { tap: { action: command, value: mode_change, bubble: false }, long_press: { display: bubble, values: [ { label: number, action: command, value: mode_change_number }, { label: common_symbol, action: command, value: mode_change_common_symbol } ] } }
+      space: { tap: { action: space }, long_press: { label: "语音", action: voice, bubble: false } }
+      earth: { tap: { label: "@language", action: "toggle_ascii" }, long_press: { display: "bubble", values: [ { label: "选择输入法", action: "command", value: "show_ime_picker" } ] } }
+      enter: { tap: { action: enter, bubble: false } }
+
   # 九键（T9）键盘配置
   # 注意：本键盘不支持 button_layout（按键布局模式），固定 standard 键面布局；
   # 此处配置 button_layout: compact 不生效（compact 仅全键盘段支持：qwerty/qwerty_en 与合并键段；本段不解析）。

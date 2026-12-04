@@ -186,6 +186,32 @@ class KeyboardMergedLayoutTest {
     }
 
     @Test
+    fun `内置 xime yaml 为大写数字方案配置专用键盘`() {
+        val yaml = ximeYamlText()
+        val bindings = KeysConfigHelper.parseSchemaBindingsYamlText(yaml)
+        assertEquals("numbers_pad", bindings["numbers"])
+        assertEquals("numbers_pad", KeysConfigHelper.resolveMergedSection("numbers", bindings))
+
+        val rows = KeysConfigHelper.parseKeyboardLayoutYamlText(yaml, "numbers_pad")
+            ?: error("xime.yaml 缺少 numbers_pad rows")
+        assertEquals(4, rows.size)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), rows[0])
+        // 控制行与退格键少一个，键盘就会缺空格 / 回退能力
+        assertTrue("delete" in rows[2])
+        assertTrue(listOf("mode_change", "space", "earth", "enter").all { it in rows[3] })
+
+        // 数字键直接用键名上屏；单位键必须带方案 punctuator 的按键值
+        val keys = KeysConfigHelper.parseKeyboardYamlSection(yaml, "numbers_pad")!!
+        for (id in rows.flatten().filterNot { it in KeysConfigHelper.FUNCTION_KEY_IDS }) {
+            val value = keys[id]?.tap?.value
+            assertTrue(
+                "$id 未配置 tap.value（单位键需要 value 才能走引擎上屏）",
+                !value.isNullOrEmpty() || id.length == 1,
+            )
+        }
+    }
+
+    @Test
     fun `t9 stroke handwriting 的绑定不进入合并键行布局`() {
         val bindings = mapOf(
             "t9_pinyin" to "t9",
