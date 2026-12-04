@@ -105,4 +105,13 @@ class T9DisplayHelperTest {
         assertTrue(state.displayText.contains("e"))
         assertFalse(state.displayText.any { it.isDigit() })
     }
+
+    @Test
+    fun `提交文本 - partial 与当前编码直接拼接且不吞重复`() {
+        assertEquals("o", t9CommitText(emptyList(), "ó"))
+        assertEquals("看o", t9CommitText(listOf("看"), "ó"))
+        assertEquals("哈哈ha", t9CommitText(listOf("哈哈"), "ha"))
+        assertEquals("nihao", t9CommitText(emptyList(), "nǐ hǎo"))
+        assertEquals("nihao", t9CommitText(emptyList(), "ni'hao"))
+    }
 }

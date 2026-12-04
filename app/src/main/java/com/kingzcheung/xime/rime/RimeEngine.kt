@@ -380,6 +380,19 @@ class RimeEngine {
     }
 
     /**
+     * 组合态应上屏的编码，由 Rime composition 的 script text 生成。
+     *
+     * 与展示用 preedit 不同，不含方案 segment prompt（如「〔表情：😮〕」）；
+     * 九键回车提交编码时使用。
+     */
+    fun getCompositionCommitCode(): String {
+        if (!isInitialized) return ""
+        return tryLocked("") {
+            nativeGetCompositionCommitCode() ?: ""
+        }
+    }
+
+    /**
      * 批量查询当前 composition 全部信息。
      *
      * 一次 JNI 调用返回 input、preedit、committedText、candidates、分页和 ascii_mode，
@@ -814,6 +827,7 @@ class RimeEngine {
     private external fun nativeGetAllCandidates(maxCount: Int): Array<Array<String>>?
     private external fun nativeBypassLookup(input: String, maxCount: Int): Array<Array<String>>?
     private external fun nativeGetInput(): String?
+    private external fun nativeGetCompositionCommitCode(): String?
     private external fun nativeGetComposition(): RimeComposition
     private external fun nativeSelectCandidate(index: Int): Boolean
     private external fun nativeSelectCandidateByGlobalIndex(index: Int): Boolean
