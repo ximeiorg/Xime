@@ -48,14 +48,8 @@ include(Boost)
 option(WITH_GFLAGS "Use gflags" OFF)
 option(WITH_GTEST "Use googletest" OFF)
 set(WITH_UNWIND "none" CACHE STRING "Enable libunwind support (values: none, unwind, libunwind)")
-add_subdirectory(librime/deps/glog)
-target_compile_options(glog_internal PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
 
-set(Glog_FOUND TRUE CACHE BOOL "" FORCE)
-set(Glog_INCLUDE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/librime/deps/glog/src" CACHE PATH "" FORCE)
-set(Glog_LIBRARY glog CACHE STRING "" FORCE)
-set(Glog_STATIC TRUE CACHE BOOL "" FORCE)
-
+# 上游已把日志后端从 glog 换成随库捆绑的 spdlog（deps/spdlog），不再需要 glog
 option(YAML_CPP_BUILD_TOOLS "" OFF)
 option(YAML_CPP_BUILD_TESTS "" OFF)
 option(YAML_CPP_INSTALL "" OFF)

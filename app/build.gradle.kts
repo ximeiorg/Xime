@@ -51,7 +51,7 @@ android {
         applicationId = "com.kingzcheung.xime"
         minSdk = 28
         targetSdk = 35
-        versionCode = 20261203
+        versionCode = 20261204
         versionName = "3.6.0-alpha.7"
 
 
@@ -127,7 +127,8 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/jni/CMakeLists.txt")
-            version = "3.22.1"
+            // librime 上游 CMakeLists 要求 >= 3.25，SDK 里随 AGP 自带的是 3.22.1
+            version = "3.30.3"
         }
     }
 
