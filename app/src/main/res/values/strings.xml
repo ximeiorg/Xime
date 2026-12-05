@@ -493,7 +493,7 @@
     <string name="s_anjianzuobiaorizhi">按键坐标日志</string>
     <string name="s_yikaiqi_meicianjianjiangjiluch_38ff6">已开启：每次按键将记录触摸坐标（仅本地）</string>
     <string name="s_kaiqihoujilumeicianjiandechumo_772f1">开启后记录每次按键的触摸坐标到本地日志，用于训练相邻键纠错模型。</string>
-    <string name="s_bushangchuan_buhanshuruneirong_3e49b">不上传、不含输入内容，日志位于 files/logs/key_tap.jsonl。</string>
+    <string name="s_bushangchuan_buhanshuruneirong_3e49b">不上传；记录按键坐标与输入编码，不含上屏文字和候选文字。日志位于 files/logs/key_tap.jsonl。</string>
     <string name="s_kaifazhegongnengjinyongyushuju_9fa06">开发者功能仅用于数据采集与插件调试，普通用户无需开启。</string>
     <string name="s_cikuguanli">词库管理</string>
     <string name="s_cikuneirong">词库内容</string>

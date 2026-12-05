@@ -44,10 +44,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         afterUpdate: (suspend () -> Unit)? = null,
     ) {
         val transformed = service.candidateTransform.transformFor(result)
-        // 会话日志：记录本键处理后的组合快照（输入串/候选/上屏增量），供离线重建纠错标签
+        // 会话日志：记录本键处理后的组合快照（编码/上屏长度/候选纠错标记），供离线重建纠错标签
         KeyTapLogger.recordComposition(
-            result.inputText, result.preeditText, result.committedText, result.isAsciiMode,
-            result.candidates.map { it.text to it.comment }
+            result.inputText,
+            result.committedText.length,
+            result.isAsciiMode,
+            result.candidates.map { it.comment == CORRECTION_COMMENT },
         )
 
         // 邻键误触纠错：把按键几何先验与当前组合编码对齐后送入 librime 插件

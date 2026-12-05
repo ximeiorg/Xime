@@ -493,7 +493,7 @@ internal object UiTextFallback {
         R.string.s_anjianzuobiaorizhi to "按键坐标日志",
         R.string.s_yikaiqi_meicianjianjiangjiluch_38ff6 to "已开启：每次按键将记录触摸坐标（仅本地）",
         R.string.s_kaiqihoujilumeicianjiandechumo_772f1 to "开启后记录每次按键的触摸坐标到本地日志，用于训练相邻键纠错模型。",
-        R.string.s_bushangchuan_buhanshuruneirong_3e49b to "不上传、不含输入内容，日志位于 files/logs/key_tap.jsonl。",
+        R.string.s_bushangchuan_buhanshuruneirong_3e49b to "不上传；记录按键坐标与输入编码，不含上屏文字和候选文字。日志位于 files/logs/key_tap.jsonl。",
         R.string.s_kaifazhegongnengjinyongyushuju_9fa06 to "开发者功能仅用于数据采集与插件调试，普通用户无需开启。",
         R.string.s_cikuguanli to "词库管理",
         R.string.s_cikuneirong to "词库内容",
