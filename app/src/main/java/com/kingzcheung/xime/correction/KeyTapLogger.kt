@@ -3,7 +3,7 @@ package com.kingzcheung.xime.correction
 import android.content.Context
 import android.util.Log
 import androidx.compose.ui.geometry.Rect
-import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -16,11 +16,14 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 事件流（同一文件 `filesDir/logs/key_tap.jsonl`，每行一个 JSON，`e` 为事件类型，`v` 为格式版本）：
  *  - `e=tap`    一次按键：`key` + 几何（`lx/ly` 局部坐标、`bl..bh` 按键矩形、`kl..kh` 键盘矩形、`d` 密度）
- *  - `e=cmp`    一次 Rime 组合快照（每个键处理后的解释）：`in` 输入串、`pre` preedit、
- *               `cmt` 本次上屏增量、`a` ascii、`c` 候选数组 `{t,c}`
+ *  - `e=cmp`    一次 Rime 组合快照：`in` 输入编码串、`cl` 本次上屏长度、`a` ascii、
+ *               `c` 候选数组 `{i 索引, corr 是否纠错}`
  *  - `e=del`    一次退格：`in` 退格前输入、`pe` 英文 pending
- *  - `e=commit` 一次上屏：`t`(文本，见字段 `tx`)、`p` 是否粘贴
+ *  - `e=commit` 一次上屏：`n` 文本长度、`p` 是否粘贴
  *  公共字段：`v,seq,t,s`（schema 方案 id）
+ *
+ * 隐私约束（v3）：所有文本字段只写可打印 ASCII；上屏原文、候选文字、preedit 与上屏增量
+ * 一律不落盘，从结构上保证日志不含汉字。
  *
  * 采集原则：**记录全部原始事件，不预过滤**——错误分型（空间型/拆字型/选错）在离线完成，
  * 规则可迭代重跑。旧版（无 `e`）行的 `e` 视为 `tap`。
@@ -30,6 +33,7 @@ import java.util.concurrent.atomic.AtomicLong
 object KeyTapLogger {
     private const val TAG = "KeyTapLogger"
     private const val FILE_NAME = "logs/key_tap.jsonl"
+    private const val VERSION = 3
     private const val MAX_BYTES = 32L * 1024 * 1024
     private const val KEEP_LINES_ON_TRIM = 200_000
     private const val MAX_CANDIDATES = 8
@@ -69,8 +73,8 @@ object KeyTapLogger {
     ) {
         val kb = keyboardBounds
         if (enabled) {
-            write("tap") {
-                put("key", key)
+            write("tap", buildJsonObject {
+                put("key", key.asciiOnly())
                 put("lx", localX)
                 put("ly", localY)
                 put("bl", buttonBounds.left)
@@ -82,7 +86,7 @@ object KeyTapLogger {
                 put("kw", kb.width)
                 put("kh", kb.height)
                 put("d", density)
-            }
+            })
         }
         // 邻键纠错（librime 插件版）：把按键几何作为先验送入插件（off 用同口径）
         if (CorrectionPriors.enabled && key.length == 1) {
@@ -102,72 +106,89 @@ object KeyTapLogger {
         }
     }
 
-    /** 记录一次 Rime 组合快照（每个键处理后的输入串/候选/上屏增量）。 */
+    /** 记录一次 Rime 组合快照（输入编码、上屏长度与候选纠错标记）。 */
     fun recordComposition(
         input: String,
-        preedit: String,
-        committed: String,
+        committedLength: Int,
         ascii: Boolean,
-        candidates: List<Pair<String, String>>,
+        candidateCorrections: List<Boolean>,
     ) {
         if (!enabled) return
-        write("cmp") {
-            put("in", input.take(MAX_TEXT))
-            put("pre", preedit.take(MAX_TEXT))
-            put("cmt", committed.take(MAX_TEXT))
-            put("a", ascii)
-            put("c", buildJsonArray {
-                candidates.take(MAX_CANDIDATES).forEach { (t, c) ->
-                    add(buildJsonObject {
-                        put("t", t.take(MAX_TEXT))
-                        put("c", c.take(MAX_TEXT))
-                    })
-                }
-            })
-        }
+        write("cmp", compositionPayload(input, committedLength, ascii, candidateCorrections))
     }
 
     /** 记录一次退格（`input` 为退格前输入串，`pendingEnglish` 为英文待上屏文本）。 */
     fun recordDelete(input: String, pendingEnglish: String) {
         CorrectionPriors.clear()  // 邻键纠错：退格后按键序列与编码不再对应，先验作废
         if (!enabled) return
-        write("del") {
-            put("in", input.take(MAX_TEXT))
-            put("pe", pendingEnglish.take(MAX_TEXT))
-        }
+        write("del", buildJsonObject {
+            put("in", input.asciiOnly().take(MAX_TEXT))
+            put("pe", pendingEnglish.asciiOnly().take(MAX_TEXT))
+        })
     }
 
     /** 记录一次上屏。 */
     fun recordCommit(text: String, isPaste: Boolean) {
         CorrectionPriors.clear()  // 邻键纠错：上屏后按键序列重新开始
         if (!enabled || text.isEmpty()) return
-        write("commit") {
-            put("tx", text.take(256))
-            put("p", isPaste)
-        }
+        write("commit", commitPayload(text.length, isPaste))
     }
 
-    private fun write(event: String, block: JsonObjectBuilder.() -> Unit) {
+    internal fun compositionPayload(
+        input: String,
+        committedLength: Int,
+        ascii: Boolean,
+        candidateCorrections: List<Boolean>,
+    ): JsonObject = buildJsonObject {
+        put("in", input.asciiOnly().take(MAX_TEXT))
+        put("cl", committedLength)
+        put("a", ascii)
+        put("c", buildJsonArray {
+            candidateCorrections.take(MAX_CANDIDATES).forEachIndexed { index, isCorrection ->
+                add(buildJsonObject {
+                    put("i", index)
+                    put("corr", isCorrection)
+                })
+            }
+        })
+    }
+
+    internal fun commitPayload(textLength: Int, isPaste: Boolean): JsonObject = buildJsonObject {
+        put("n", textLength)
+        put("p", isPaste)
+    }
+
+    internal fun buildEventJson(
+        event: String,
+        seq: Long,
+        time: Long,
+        schema: String,
+        payload: JsonObject,
+    ): String = buildJsonObject {
+        put("v", VERSION)
+        put("e", event)
+        put("seq", seq)
+        put("t", time)
+        put("s", schema.asciiOnly())
+        payload.forEach { (key, value) -> put(key, value) }
+    }.toString()
+
+    private fun write(event: String, payload: JsonObject) {
         val f = logFile ?: return
         val schema = runCatching { schemaProvider?.invoke() ?: "" }.getOrDefault("")
         val now = System.currentTimeMillis()
         val s = seq.incrementAndGet()
         executor.execute {
             try {
-                val json = buildJsonObject {
-                    put("v", 2)
-                    put("e", event)
-                    put("seq", s)
-                    put("t", now)
-                    put("s", schema)
-                    block()
-                }.toString()
-                appendBounded(f, json)
+                appendBounded(f, buildEventJson(event, s, now, schema, payload))
             } catch (e: Exception) {
                 Log.e(TAG, "write $event failed", e)
             }
         }
     }
+
+    /** 日志文本字段只保留可打印 ASCII，避免任何输入文字落盘。 */
+    private fun String.asciiOnly(): String = filter { it.code in 0x20..0x7e }
 
     private fun appendBounded(file: File, line: String) {
         file.parentFile?.mkdirs()
