@@ -1,7 +1,7 @@
 [versions]
 agp = "9.4.1"
-kotlin = "2.4.21"
-kotlinSerialization = "2.4.21"
+kotlin = "2.5.0"
+kotlinSerialization = "2.5.0"
 ksp = "2.3.14"
 room = "3.0.0"
 coreKtx = "1.19.1"
