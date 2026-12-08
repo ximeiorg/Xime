@@ -4,8 +4,12 @@
 这是一个基于 rime 框架实现的安卓手机输入法，采用 kotlin + jetpack compose 构建。
 
 ## 快速开始
-- 构建： `./gradlew assembleDebug --quiet`
-- 测试： `./gradlew test`
+- 构建： `android build 'app?assembleDebug'`（内部即 Gradle `:app:assembleDebug`，等价旧写法 `./gradlew :app:assembleDebug`）
+- 测试： `android build 'app?test'`（app 模块单测；多模块全量仍是 `./gradlew test`）
+- **环境**：`android` 与 `gradlew` 都读 `JAVA_HOME`，需要 JDK 17：`export JAVA_HOME=/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home`（否则报 "JAVA_HOME is set to an invalid directory"）
+- **引用语法**：`android build '<子工程路径>?<任务>'`，本仓库任务基本都在 `app`（`app?assembleDebug`、`app?clearPlugins`…）；传给 Gradle 的参数放 `--` 之后（`android build 'app?assembleDebug' -- --quiet`）
+- 产物路径不确定时： `android describe`（列出各 variant 的 APK 绝对路径，免手拼版本号）
+- 真机（需连接设备，比 adb 坐标硬点稳）： `android screen capture -o shot.png`、`android layout --pretty`、`android input tap 'text=保存'`（选择器见 `android input tap --help`）
 - **测试前置**：插件测试从 `build/plugin-js/<name>/main.js` 加载编译产物；跑测试前需先构建插件与测试夹具：
   `xipm build`（仓库根，编译插件）+ `cd tools/xime-plugin && xipm build test-fixture --out ../../build/plugin-js`
 
@@ -27,15 +31,15 @@
 - 类型检查（可选）： `npx -p typescript tsc -p tsconfig.json --noEmit`
 - SDK 类型定义： `tools/xime-plugin/templates/xime-plugin.d.ts`
 - **完整 CLI 用法**： [tools/xime-plugin/README.md](tools/xime-plugin/README.md)
-- 清除插件数据： `./gradlew clearPlugins`
-- 完全卸载主应用： `./gradlew uninstallApp`
+- 清除插件数据： `android build 'app?clearPlugins'`
+- 完全卸载主应用： `android build 'app?uninstallApp'`
 - [插件开发指南](https://ime.ximei.me/plugins/PLUGIN_DEVELOPMENT_GUIDE) - 开发插件时必读
 
 ## 硬性规则（必须遵守，CI 会验证）
 - 禁止自己提交代码
 - PR 必须遵循最小修改原则
 - 贡献前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)
-- 禁止使用 `./gradlew clean`
+- 禁止 clean 构建（`./gradlew clean` / `android build 'app?clean'`）
 - 必须使用中文回复
 - 修改功能时，需要审查是否影响到其他功能。
 - UI 要遵循material 3 设计
@@ -58,7 +62,7 @@
 
 ## 每次会话结束前（下班打卡）
 1. 更新 PROGRESS.md
-2. 跑 `./gradlew assembleDebug --quiet` 确认一致状态
+2. 跑 `android build 'app?assembleDebug'` 确认一致状态
 3. 提交所有已完成的工作
 
 ## Jetpack Compose

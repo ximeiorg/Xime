@@ -922,6 +922,9 @@
     <string name="s_shiyongwendang">使用文档</string>
     <string name="s_guanyuxima">关于曦码</string>
     <string name="s_banbenxinxi_kaifazhe_lianxifangshi">版本信息、开发者、联系方式</string>
+    <string name="s_fenxiangyingyong">分享应用</string>
+    <string name="s_jiangxima_tuijian_gei_haoyou">把曦码推荐给好友</string>
+    <string name="s_fenxiangyingyongwenben">推荐一个输入法：曦码输入法 %1$s，基于 Rime，支持九键、五笔、双拼、语音与插件。\n%2$s</string>
     <string name="s_xuanfangan">选方案</string>
     <string name="s_xuanzefangan">选择方案</string>
     <string name="s_qiehuanshurufa">切换输入法</string>

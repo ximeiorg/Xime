@@ -2,6 +2,7 @@ package com.kingzcheung.xime.ui.settings
 
 import com.kingzcheung.xime.i18n.tr
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Keyboard
 import androidx.compose.material.icons.twotone.KeyboardAlt
 import androidx.compose.material.icons.twotone.Palette
+import androidx.compose.material.icons.twotone.Share
 import androidx.compose.material.icons.twotone.Storefront
 import androidx.compose.material.icons.twotone.Straighten
 import androidx.compose.material.icons.twotone.TableChart
@@ -67,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.R
 import com.kingzcheung.xime.settings.MarketUpdateChecker
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -441,8 +444,35 @@ fun SettingsMainContent(
                         onClick = onNavigateToAbout,
                         showArrow = true
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.TwoTone.Share,
+                        title = tr(R.string.s_fenxiangyingyong),
+                        subtitle = tr(R.string.s_jiangxima_tuijian_gei_haoyou),
+                        onClick = { shareApp(context) },
+                        showArrow = true
+                    )
                 })
             }
         }
     }
+}
+
+internal const val SHARE_APP_DOWNLOAD_URL = "https://github.com/ximeiorg/Xime/releases"
+
+/** 分享文案：欢迎语 + 版本号 + 下载页 */
+internal fun buildShareAppText(versionName: String): String =
+    tr(R.string.s_fenxiangyingyongwenben, versionName, SHARE_APP_DOWNLOAD_URL)
+
+/** 分享应用：拉起系统分享面板 */
+private fun shareApp(context: Context) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, buildShareAppText(BuildConfig.VERSION_NAME))
+    }
+    context.startActivity(Intent.createChooser(intent, tr(R.string.s_fenxiangyingyong)))
 }
