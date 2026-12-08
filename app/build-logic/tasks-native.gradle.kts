@@ -4,12 +4,25 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import org.gradle.api.tasks.PathSensitivity
 
+// ─────────────────────────────────────────────────────────────
+// 可调常量：换镜像、升级第三方依赖版本时只改这一段
+// ─────────────────────────────────────────────────────────────
+
 // GitHub 加速镜像（按顺序尝试；不可用时请替换/删除）
 val ghMirrors = listOf(
     "https://ghfast.top",
     "https://gh-proxy.com",
     "https://ghproxy.net",
 )
+
+// kaldi-native-fbank / kissfft：构建期下载到 jni/third_party/knf（gitignore）
+// 注意：升级 knfVersion 后需同步 app/src/main/jni/CMakeLists.txt 里的 KNF_LOCAL_DIR
+val knfVersion = "1.22.3"
+val kissfftTag = "131.2.0"
+
+// 内置方案包（rime-wubi release）：只维护版本号，sha256 由构建自动取同版本
+// release 附带的 .sha256 资产，也可用 -PrimeSchemeVersion=… 临时覆盖
+val rimeSchemeVersion = providers.gradleProperty("rimeSchemeVersion").getOrElse("2.2.3")
 
 // 纯 Java（HttpURLConnection）实现下载，跨平台且不依赖外部 curl/powershell：
 //  - 不依赖构建环境 PATH 中是否有 curl（F-Droid 构建服务器曾因找不到 curl 而构建失败）
@@ -174,8 +187,6 @@ val buildTrie by tasks.registering {
 //   - KNF: https://github.com/csukuangfj/kaldi-native-fbank (Apache-2.0)
 //   - kissfft: https://github.com/mborgerding/kissfft (BSD)
 val downloadKnf by tasks.registering {
-    val knfVersion = "1.22.3"
-    val kissfftTag = "131.2.0"
     val knfRoot = file("src/main/jni/third_party/knf")
     val knfSrc = file("$knfRoot/kaldi-native-fbank-${knfVersion}")
     val kissfftSrc = file("$knfRoot/kissfft")
@@ -253,13 +264,9 @@ val downloadKnf by tasks.registering {
 // 离线 ASR 已集成进主版本，KNF 源码始终需要，preBuild 直接依赖 downloadKnf。
 
 // ── 内置方案包（rime-wubi release）──
-// 方案内容不再以 submodule 引入：构建时按固定 release 版本下载 zip、校验 sha256，
-// 解压到 src/main/assets/rime（gitignore，随 APK 打包）。
-// 升级版本：改 rimeSchemeVersion + rimeSchemeSha256（release 页附带的 .sha256 资产），
-// 或用 -PrimeSchemeVersion=… -PrimeSchemeSha256=… 临时覆盖。
-val rimeSchemeVersion = providers.gradleProperty("rimeSchemeVersion").getOrElse("2.2.2")
-val rimeSchemeSha256 = providers.gradleProperty("rimeSchemeSha256")
-    .getOrElse("9e57b05b79e40a84f80b35734238dcd92b40db46b6818c08a8469596defd2d9e")
+// 方案内容不再以 submodule 引入：构建时按 rimeSchemeVersion 下载 zip、解压到
+// src/main/assets/rime（gitignore，随 APK 打包）。校验和自动取自同版本 release
+// 附带的 rime-wubi-<版本>.zip.sha256 资产，解析结果缓存在 build/rime-scheme。
 
 fun sha256Of(file: File): String {
     val digest = java.security.MessageDigest.getInstance("SHA-256")
@@ -272,6 +279,19 @@ fun sha256Of(file: File): String {
         }
     }
     return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** 读取 release 附带的 `*.sha256` 资产（内容为 "<hash>" 或 "<hash>  <文件名>"），取不到返回 null。 */
+fun fetchChecksum(shaUrl: String, cacheFile: File, desc: String): String? {
+    cacheFile.parentFile.mkdirs()
+    for (src in githubUrls(shaUrl)) {
+        cacheFile.delete()
+        if (!downloadFile(src, cacheFile, cacheFile.parentFile, desc)) continue
+        val hash = Regex("[0-9a-fA-F]{64}").find(cacheFile.readText())?.value?.lowercase()
+        cacheFile.delete()
+        if (hash != null) return hash
+    }
+    return null
 }
 
 /** 校验 `*.dict.yaml` 的 import_tables 引用的词库都在包内：缺文件会让 librime 词库编译整体失败。 */
@@ -295,26 +315,42 @@ val downloadRimeScheme by tasks.registering {
     description = "下载并解压 rime-wubi $rimeSchemeVersion 方案包到 src/main/assets/rime"
 
     val version = rimeSchemeVersion
-    val expectedSha = rimeSchemeSha256
     val targetDir = file("src/main/assets/rime")
     val zipFile = layout.buildDirectory.file("rime-wubi-$version.zip").get().asFile
+    val shaFile = layout.buildDirectory.file("rime-scheme/$version.sha256").get().asFile
     val stampFile = layout.buildDirectory.file("rime-scheme/$version.stamp").get().asFile
     val url = "https://github.com/kingzcheung/rime-wubi/releases/download/$version/rime-wubi-$version.zip"
 
     inputs.property("version", version)
-    inputs.property("sha256", expectedSha)
     outputs.dir(targetDir)
     outputs.file(stampFile)
 
     doLast {
-        if (!zipFile.isFile || sha256Of(zipFile) != expectedSha) {
+        // 校验和：优先用缓存（离线可构建），否则从同版本 release 的 .sha256 资产取
+        val expectedSha = shaFile.takeIf { it.isFile }?.readText()?.trim()
+            ?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            ?: fetchChecksum("$url.sha256", shaFile, "rime-wubi $version sha256")
+        if (expectedSha == null) {
+            logger.warn("未取到 rime-wubi $version 的 .sha256 资产，跳过哈希校验（仍校验 zip 结构）")
+        } else {
+            shaFile.parentFile.mkdirs()
+            shaFile.writeText("$expectedSha\n")
+        }
+
+        fun zipUsable(f: File): Boolean = when {
+            !f.isFile -> false
+            expectedSha != null -> sha256Of(f) == expectedSha
+            // 无校验和时至少排除镜像返回的 HTML 错误页
+            else -> runCatching { java.util.zip.ZipFile(f).close() }.isSuccess
+        }
+
+        if (!zipUsable(zipFile)) {
             zipFile.parentFile.mkdirs()
             var verified = false
-            // 镜像可能返回错误页：以 sha256 判定，失败再走官方源
-            for (sources in listOf(githubUrls(url), listOf(url))) {
+            for (src in githubUrls(url)) {
                 zipFile.delete()
-                if (!downloadWithMirrors(sources, zipFile, zipFile.parentFile, "rime-wubi $version")) continue
-                if (sha256Of(zipFile) == expectedSha) {
+                if (!downloadFile(src, zipFile, zipFile.parentFile, "rime-wubi $version")) continue
+                if (zipUsable(zipFile)) {
                     verified = true
                     break
                 }
@@ -322,9 +358,8 @@ val downloadRimeScheme by tasks.registering {
             }
             if (!verified) {
                 throw GradleException(
-                    "方案包下载/校验失败：$url（期望 sha256=$expectedSha）。" +
-                        "可手动下载后放到 ${zipFile.path}，" +
-                        "或用 -PrimeSchemeVersion=… -PrimeSchemeSha256=… 覆盖版本。"
+                    "方案包下载/校验失败：$url（期望 sha256=${expectedSha ?: "未知"}）。" +
+                        "可手动下载后放到 ${zipFile.path}，或用 -PrimeSchemeVersion=… 覆盖版本。"
                 )
             }
         }
@@ -364,7 +399,7 @@ val downloadRimeScheme by tasks.registering {
         }
 
         stampFile.parentFile.mkdirs()
-        stampFile.writeText("$version $expectedSha\n")
+        stampFile.writeText("$version ${expectedSha ?: "unknown"}\n")
         println("方案包 $version 已解压到 ${targetDir.path}")
     }
 }
