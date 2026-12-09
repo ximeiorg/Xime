@@ -54,7 +54,6 @@ android {
         versionCode = 20261208
         versionName = "3.6.0"
 
-
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // NDK 配置
@@ -229,6 +228,7 @@ dependencies {
 
     // Coil (Image Loading)
     implementation(libs.coil)
+    implementation(libs.coil.svg)
 
     // OkHttp for WebSocket and model download
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
