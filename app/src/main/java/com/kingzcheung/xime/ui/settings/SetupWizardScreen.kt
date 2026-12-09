@@ -6,6 +6,7 @@ import com.kingzcheung.xime.i18n.tr
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.provider.Settings
 import android.util.Log
 import android.view.inputmethod.InputMethodManager
@@ -112,7 +113,8 @@ private fun Modifier.wizardButton(): Modifier =
 fun SetupWizardScreen(
     visible: Boolean = true,
     onNavigateToSchemaSettings: () -> Unit,
-    onCompleted: () -> Unit
+    onCompleted: () -> Unit,
+    onThemeChanged: () -> Unit = {},
 ) {
     var currentStep by remember { mutableStateOf(SetupStep.EnableIme) }
     var hasBeenToSettings by remember { mutableStateOf(false) }
@@ -159,6 +161,23 @@ fun SetupWizardScreen(
         }
     }
 
+    // 布局预设自带 style.color_scheme，但配置里的主题只是默认值；
+    // 不写偏好项的话键盘仍用旧配色（默认布局不声明配色，保持当前主题）
+    fun applyPresetColorScheme() {
+        if (selectedLayout.presetAsset == null) return
+        val isDark = when (SettingsPreferences.getDarkMode(context)) {
+            1 -> true
+            0 -> false
+            else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+        SettingsPreferences.setKeyboardTheme(
+            context,
+            KeysConfigHelper.loadThemeIdForMode(context, isDark),
+        )
+        onThemeChanged()
+    }
+
     // 主行动作：按当前步骤推进；校验（部署产物 / 写布局）都留在这里
     fun goNext() {
         when (currentStep) {
@@ -187,13 +206,15 @@ fun SetupWizardScreen(
             }
             SetupStep.SelectLayout -> scope.launch {
                 // 写文件 + 重载配置都可能读磁盘/解析 YAML，一起放到 IO 线程
-                withContext(Dispatchers.IO) {
-                    val changed = LayoutPresets.apply(context, selectedLayout)
-                    if (changed) {
+                val changed = withContext(Dispatchers.IO) {
+                    val applied = LayoutPresets.apply(context, selectedLayout)
+                    if (applied) {
                         KeysConfigHelper.loadConfig(context)
                         KeyboardThemes.reload(context)
                     }
+                    applied
                 }
+                if (changed) applyPresetColorScheme()
                 currentStep = SetupStep.SwitchToIme
             }
             SetupStep.SwitchToIme -> {

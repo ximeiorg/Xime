@@ -139,6 +139,11 @@ class MainActivity : ComponentActivity() {
                 1 -> true
                 else -> false
             }
+            // 向导/设置页改主题后同步本页 MaterialTheme（XimeTheme 的 themeId 由这里传入）
+            val refreshTheme = {
+                darkMode = SettingsPreferences.getDarkMode(context)
+                keyboardTheme = SettingsPreferences.getKeyboardTheme(context)
+            }
 
             XimeTheme(darkTheme = isDarkTheme, themeId = keyboardTheme) {
                 val view = LocalView.current
@@ -166,15 +171,13 @@ class MainActivity : ComponentActivity() {
                             SetupWizardScreen(
                                 visible = !wizardToSettings,
                                 onNavigateToSchemaSettings = { wizardToSettings = true },
-                                onCompleted = { showWizard = false }
+                                onCompleted = { showWizard = false },
+                                onThemeChanged = refreshTheme
                             )
                             if (wizardToSettings) {
                                 SettingsScreen(
                                     initialRoute = "schema",
-                                    onThemeChanged = {
-                                        darkMode = SettingsPreferences.getDarkMode(context)
-                                        keyboardTheme = SettingsPreferences.getKeyboardTheme(context)
-                                    },
+                                    onThemeChanged = refreshTheme,
                                     onWizardBack = { wizardToSettings = false }
                                 )
                             }
@@ -183,10 +186,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(
                             initialRoute = openFragment,
                             initialPluginId = openPluginId,
-                            onThemeChanged = {
-                                darkMode = SettingsPreferences.getDarkMode(context)
-                                keyboardTheme = SettingsPreferences.getKeyboardTheme(context)
-                            }
+                            onThemeChanged = refreshTheme
                         )
                     }
 
