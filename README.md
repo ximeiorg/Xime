@@ -59,6 +59,14 @@ An Android input method built on the [Rime](https://rime.im/) engine, designed f
   </tr>
 </table>
 
+## Downstream Forks
+
+Xime's architecture and plugin system let downstream projects adapt it to their own taste and habits. Below are the known community forks, so you can pick the one that suits you. Each is run by its own maintainers; this project (upstream) does not vouch for their behavior, releases, or support.
+
+- **[XimeGboard](https://github.com/Murchey/Xime-Gboardlike)** — its UI follows the habits of Gboard / fcitx5-android, adds richer personalization, and also brings glide (swipe) typing, built-in 14/17/18-key layouts, and ready-to-use double-pinyin and full-pinyin schemas (an improved take on Rime Ice). It uses its own package name (`com.ximegboard`), so it can be installed alongside this app. Get it from [GitHub Releases](https://github.com/Murchey/Xime-Gboardlike/releases) or [Gitee Releases](https://gitee.com/Murchey/Xime-Gboardlike/releases).
+
+> The list is open: if you maintain a fork of Xime, a PR adding it here is welcome. Downstream changes reflect their authors' own trade-offs and may not suit everyone; for original behavior, official releases, or official support, use this project directly.
+
 ## Features
 
 - **Multiple Input Schemas** - Built-in Wubi 86/98, Pinyin, and mixed schemas; supports custom schemas (Shuangpin, Stroke, etc.) via the schema marketplace or wireless import
