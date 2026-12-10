@@ -62,6 +62,14 @@
   </tr>
 </table>
 
+## 下游分支
+
+Xime 的架构与插件体系允许下游按各自的审美和习惯做改造。下面列出已知的社区下游分支，供按需选择；它们由各自的维护者负责，本项目（上游）不为其行为、发布与支持背书。
+
+- **[XimeGboard](https://github.com/Murchey/Xime-Gboardlike)** — 界面按 Gboard / fcitx5-android 的使用习惯改造，个性化设置更丰富，另有滑动输入、内置 14/17/18 键位、开箱即用的多种双拼与全拼方案（基于雾凇拼音改良）；独立包名 `com.ximegboard`，可与本应用共存。安装包见 [GitHub Releases](https://github.com/Murchey/Xime-Gboardlike/releases) 或 [Gitee Releases](https://gitee.com/Murchey/Xime-Gboardlike/releases)。
+
+> 列表欢迎补充：如果你维护了基于 Xime 的分支，欢迎提 PR 加到这里。下游分支的界面与行为改动属于各自的取舍，未必适合所有人；想要原版行为、官方发布或官方支持，直接使用本项目即可。
+
 ## 功能特点
 
 - **多种输入方案** - 内置五笔86/98、拼音、混输方案，支持自定义（双拼、笔画等），可通过方案市场下载或无线导入
