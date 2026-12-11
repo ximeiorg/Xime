@@ -200,6 +200,28 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 语言覆盖前的原始 Context，用于切换语言后重建 Compose 资源。 */
     private var localeBaseContext: Context? = null
 
+    /** 以本 Service 为 Context 的 LayoutInflater（见 [getSystemService]）。 */
+    private var serviceLayoutInflater: android.view.LayoutInflater? = null
+
+    /**
+     * 系统「输入法自绘导航栏」的关键修复。
+     *
+     * 框架用 `LayoutInflater.from(service)` 膨胀 `input_method_navigation_bar`，左下角收起键
+     * `KeyButtonView` 靠 `mContext instanceof InputMethodService` 才会把 KEYCODE_BACK 回送给
+     * `onKeyDown/onKeyUp`。而 [attachBaseContext] 用 `createConfigurationContext` 包装了 base
+     * context，其 ContextImpl 的 outerContext 变成它自己，`LayoutInflater.from` 拿到的就不再是
+     * 本 Service，事件被静默丢弃（按键有按压反馈但键盘不收起）。此处把 inflater 的 Context 还原
+     * 为本 Service；右下角切换键走 OnClickListener，不受影响。
+     */
+    override fun getSystemService(name: String): Any? {
+        val service = super.getSystemService(name)
+        if (name != Context.LAYOUT_INFLATER_SERVICE || service !is android.view.LayoutInflater) {
+            return service
+        }
+        return serviceLayoutInflater
+            ?: service.cloneInContext(this).also { serviceLayoutInflater = it }
+    }
+
     /** 按当前语言重新包装 Context（语言切换后 Compose 需要新资源）。 */
     private fun localizedContext(): Context = AppLocale.wrap(localeBaseContext ?: this)
 
