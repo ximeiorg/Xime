@@ -564,6 +564,7 @@ internal object UiTextFallback {
         R.string.s_yincangdibudaohanglanhuoshoush_daf00 to "隐藏底部导航栏或手势条后，键盘底部仍会保留安全留白；开启后键盘内容下移到屏幕底边。导航栏按钮可见时请关闭，避免按键被遮挡",
         R.string.s_houxuanci to "候选词",
         R.string.s_houxuanzidaxiao to "候选字大小",
+        R.string.s_houxuanzijiangge to "候选字间隔",
         R.string.s_bianmazhushi to "编码注释",
         R.string.s_zaihouxuancipangxianshiduiying_de529 to "在候选词旁显示对应的编码（如五笔字根）",
         R.string.s_xianshi to "显示",

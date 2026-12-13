@@ -123,6 +123,7 @@ fun CandidateLinePreview(
     candidateCount: Int,
     showComments: Boolean,
     modifier: Modifier = Modifier,
+    candidateSpacing: Int = 4,
 ) {
     val count = candidateCount.coerceIn(1, PREVIEW_CANDIDATES.size)
     SettingsPreviewFrame(modifier) {
@@ -130,7 +131,7 @@ fun CandidateLinePreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .clipToBounds(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(candidateSpacing.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PREVIEW_CANDIDATES.take(count).forEachIndexed { index, word ->
