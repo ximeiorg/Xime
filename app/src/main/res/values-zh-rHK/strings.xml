@@ -601,6 +601,8 @@
     <string name="s_jianpanbuju">鍵盤佈局</string>
     <string name="s_qwerty_letter_size">字母鍵字級</string>
     <string name="s_shitijianpanjiance">實體鍵盤檢測</string>
+    <string name="inline_autofill_suggestions_title">內嵌自動填入建議</string>
+    <string name="inline_autofill_suggestions_summary">預設開啟，關閉後使用系統自動填入建議</string>
     <string name="s_guanbihoubujianceshitijianpan_6aaf1">關閉後只用螢幕鍵盤</string>
     <string name="s_hengpingshiyongfentijianpan">橫向使用分體鍵盤</string>
     <string name="s_guanbihou_hengpingjiangxianshi_e98c9">關閉後，橫向將顯示連續的完整鍵盤佈局</string>
