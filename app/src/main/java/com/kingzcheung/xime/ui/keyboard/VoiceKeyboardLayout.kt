@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,34 +83,28 @@ fun VoiceKeyboardLayout(
             .fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        BoxWithConstraints(
+        // 插件名与状态固定头部，不随识别结果滚动，避免被顶出/裁切（issue #1405）
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(top = 8.dp)
+                .padding(top = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val contentMinHeight = maxHeight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(contentScroll)
-                    .heightIn(min = contentMinHeight),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                // 内容不超过可视区时居中；超出时可滚动，不再让文字顶出上/下边界被遮挡
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-            ) {
-                if (pluginName.isNotEmpty()) {
-                    Text(
-                        text = pluginName,
-                        color = keyTextColor.copy(alpha = 0.6f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
+            if (pluginName.isNotEmpty()) {
+                Text(
+                    text = pluginName,
+                    color = keyTextColor.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
 
+            // 已有识别结果时不再展示聆听/识别提示，把高度留给结果；错误仍保留
+            if (recognizedText.isEmpty() || recognitionState == RecognitionState.ERROR) {
                 val statusText = when (recognitionState) {
                     RecognitionState.IDLE -> tr(R.string.s_zhangankonggekaishishuohua)
                     RecognitionState.LISTENING -> tr(R.string.s_zhengzailingting)
@@ -126,10 +119,26 @@ fun VoiceKeyboardLayout(
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center
                 )
+            }
+        }
 
+        // 仅识别结果区域滚动并自动滚底
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(top = 8.dp)
+        ) {
+            val contentMinHeight = maxHeight
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(contentScroll)
+                    .heightIn(min = contentMinHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 if (recognizedText.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-
                     Text(
                         text = recognizedText,
                         color = MaterialTheme.colorScheme.primary,
