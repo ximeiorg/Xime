@@ -38,7 +38,9 @@ data class SmartPredictionUiState(
     val hasModel: Boolean = false,
     val showRepoDialog: Boolean = false,
     val tempRepo: String = "",
-    val toastMessage: String? = null
+    val toastMessage: String? = null,
+    /** 本地模型状态刷新计数：驱动模型卡片重新检查下载状态 */
+    val modelStateVersion: Int = 0
 )
 
 class SmartPredictionSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -70,7 +72,15 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
         val vocabFile = modelDir.resolve("vocab.json")
         val modelFile = modelDir.resolve(ModelStorage.PREDICTION_MODEL_FILE)
         val hasModel = vocabFile.exists() && modelFile.exists()
-        _uiState.update { it.copy(hasModel = hasModel) }
+        _uiState.update {
+            it.copy(hasModel = hasModel, modelStateVersion = it.modelStateVersion + 1)
+        }
+    }
+
+    /** 进入/返回页面或切换所选模型后重新检查本地模型状态 */
+    fun refreshModelState() {
+        checkModelState()
+        validateModelState()
     }
     
     private fun loadCacheSize() {
@@ -216,6 +226,7 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
                 _uiState.update { it.copy(
                     downloadStatus = tr(R.string.s_xiazaiwancheng),
                     hasModel = true,
+                    modelStateVersion = it.modelStateVersion + 1,
                     toastMessage = tr(R.string.s_moxingxiazaichenggong)
                 )}
                 
@@ -262,6 +273,7 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
                 hasModel = false,
                 isEnabled = false,
                 isInitialized = false,
+                modelStateVersion = it.modelStateVersion + 1,
                 toastMessage = tr(R.string.s_moxingyishanchu)
             )}
         }
