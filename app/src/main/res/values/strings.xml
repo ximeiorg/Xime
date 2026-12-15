@@ -604,6 +604,8 @@
     <string name="s_jianpanbuju">键盘布局</string>
     <string name="s_qwerty_letter_size">字母键字号</string>
     <string name="s_shitijianpanjiance">实体键盘检测</string>
+    <string name="inline_autofill_suggestions_title">内联自动填充建议</string>
+    <string name="inline_autofill_suggestions_summary">默认开启，关闭后使用系统自动填充建议</string>
     <string name="s_guanbihoubujianceshitijianpan_6aaf1">关闭后只用屏幕键盘</string>
     <string name="s_hengpingshiyongfentijianpan">横屏使用分体键盘</string>
     <string name="s_guanbihou_hengpingjiangxianshi_e98c9">关闭后，横屏将显示连续的完整键盘布局</string>
