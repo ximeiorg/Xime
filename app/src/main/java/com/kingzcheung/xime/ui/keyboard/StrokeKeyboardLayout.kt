@@ -99,6 +99,7 @@ fun StrokeKeyboardLayout(
     onKeyPressDown: ((String) -> Unit)? = null,
     isFloatingMode: Boolean = false,
     specialKeyTextColor: Color = Color.White,
+    isDarkTheme: Boolean = keyTextColor == Color(0xFFE8EAED),
     onGestureAction: ((GestureAction, String) -> Unit)? = null,
     schemaName: String = "",
     isSttEnabled: Boolean = false,
@@ -112,6 +113,7 @@ fun StrokeKeyboardLayout(
         keyTextColor = keyTextColor,
         isFloatingMode = isFloatingMode,
         onKeyPress = onKeyPress,
+        isDarkTheme = isDarkTheme,
         keyBackgroundColor = keyBackgroundColor,
         specialKeyBackgroundColor = specialKeyBackgroundColor,
         bubbleBackgroundColor = bubbleBackgroundColor,
@@ -140,6 +142,7 @@ private fun StrokeKeyboardSwipeOverlay(
     keyTextColor: Color,
     isFloatingMode: Boolean,
     onKeyPress: (String) -> Unit,
+    isDarkTheme: Boolean,
     keyBackgroundColor: Color,
     specialKeyBackgroundColor: Color,
     bubbleBackgroundColor: Color = keyBackgroundColor,
@@ -165,8 +168,6 @@ onKeyPressDown: ((String) -> Unit)?,
 
     val swipeBubble = rememberSwipeBubbleController()
     var keyboardBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }
-
-    val isDarkTheme = keyTextColor == Color(0xFFE8EAED)
 
     val bubbleData = rememberSwipeBubbleDrawData(
         swipeState = swipeBubble.state,
@@ -231,6 +232,7 @@ onKeyPressDown: ((String) -> Unit)?,
                 ) {
                     StrokeKeyboardContent(
                         onKeyPress = onKeyPress,
+                        isDarkTheme = isDarkTheme,
                         keyBackgroundColor = keyBackgroundColor,
                         keyTextColor = keyTextColor,
                         specialKeyBackgroundColor = specialKeyBackgroundColor,
@@ -264,6 +266,7 @@ onKeyPressDown: ((String) -> Unit)?,
                 ) {
                     StrokeKeyboardContent(
                         onKeyPress = onKeyPress,
+                        isDarkTheme = isDarkTheme,
                         keyBackgroundColor = keyBackgroundColor,
                         keyTextColor = keyTextColor,
                         specialKeyBackgroundColor = specialKeyBackgroundColor,
@@ -317,6 +320,7 @@ private val strokeKeys = listOf(
 @Composable
 private fun StrokeKeyboardContent(
     onKeyPress: (String) -> Unit,
+    isDarkTheme: Boolean,
     keyBackgroundColor: Color,
     keyTextColor: Color,
     specialKeyBackgroundColor: Color,
@@ -336,6 +340,13 @@ private fun StrokeKeyboardContent(
     val ctrlFontSize = if (compactMode) 11.sp else androidx.compose.ui.unit.TextUnit.Unspecified
     val strokeFontSize = if (compactMode) 13.sp else 16.sp
     val symbolFontSize = if (compactMode) 11.sp else 13.sp
+    val keyStyleColors = LocalKeyStyleColors.current
+    fun styleFor(id: String): KeyStyleOverride =
+        KeysConfigHelper.getGestureFor("stroke", id)?.toKeyStyle(isDarkTheme, keyStyleColors)
+            ?: KeyStyleOverride()
+    val sidePanelStyle = styleFor("side_symbols")
+    val sidePanelBackground = sidePanelStyle.background ?: keyBackgroundColor
+    val sidePanelTextColor = sidePanelStyle.textColor ?: keyTextColor
     val specialCtxTextColor = if (compactMode) specialKeyTextColor
         else (if (keyTextColor == Color(0xFFE8EAED)) Color.White
               else Color(0xFF1A73E8))
@@ -420,7 +431,7 @@ private fun StrokeKeyboardContent(
                     .padding(LocalKeyVisualPadding.current)
                     .then(symbolPanelShadowModifier)
                     .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                    .background(glassFill(keyBackgroundColor))
+                    .background(glassFill(sidePanelBackground))
             ) {
                 if (strokeSideSymbols.size <= 4) {
                     Column(
@@ -432,8 +443,8 @@ private fun StrokeKeyboardContent(
                                 text = symbol,
                                 onClick = { onKeyPress(symbol) },
                                 onPress = { onKeyPressDown?.invoke(symbol) },
-                                backgroundColor = keyBackgroundColor,
-                                textColor = keyTextColor,
+                                backgroundColor = sidePanelBackground,
+                                textColor = sidePanelTextColor,
                                 fontSize = symbolFontSize,
                                 modifier = Modifier.fillMaxWidth().weight(1f)
                             )
@@ -450,8 +461,8 @@ private fun StrokeKeyboardContent(
                                 text = symbol,
                                 onClick = { onKeyPress(symbol) },
                                 onPress = { onKeyPressDown?.invoke(symbol) },
-                                backgroundColor = keyBackgroundColor,
-                                textColor = keyTextColor,
+                                backgroundColor = sidePanelBackground,
+                                textColor = sidePanelTextColor,
                                 fontSize = symbolFontSize,
                                 modifier = Modifier.fillMaxWidth().height(if (compactMode) 26.dp else 32.dp)
                             )
@@ -462,8 +473,8 @@ private fun StrokeKeyboardContent(
             StrokeSymbolButton(
                 text = tr(R.string.s_fuhao),
                 onClick = { onKeyPress("symbol") },
-                backgroundColor = specialKeyBackgroundColor,
-                textColor = specialKeyTextColor,
+                backgroundColor = styleFor("symbol").background ?: specialKeyBackgroundColor,
+                textColor = styleFor("symbol").textColor ?: specialKeyTextColor,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 onPress = { onKeyPressDown?.invoke("symbol") },
                 shadowEnabled = shadowEnabled,
@@ -486,8 +497,8 @@ private fun StrokeKeyboardContent(
                         swipeDigit = key.swipeDigit,
                         onClick = { onKeyPress(key.commit) },
                         onPress = { onKeyPressDown?.invoke(key.commit) },
-                        backgroundColor = keyBackgroundColor,
-                        textColor = keyTextColor,
+                        backgroundColor = styleFor(key.mainLabel).background ?: keyBackgroundColor,
+                        textColor = styleFor(key.mainLabel).textColor ?: keyTextColor,
                         modifier = Modifier.weight(1f),
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
@@ -508,8 +519,8 @@ private fun StrokeKeyboardContent(
                         swipeDigit = key.swipeDigit,
                         onClick = { onKeyPress(key.commit) },
                         onPress = { onKeyPressDown?.invoke(key.commit) },
-                        backgroundColor = keyBackgroundColor,
-                        textColor = keyTextColor,
+                        backgroundColor = styleFor(key.mainLabel).background ?: keyBackgroundColor,
+                        textColor = styleFor(key.mainLabel).textColor ?: keyTextColor,
                         modifier = Modifier.weight(1f),
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
@@ -524,8 +535,8 @@ private fun StrokeKeyboardContent(
                     digit = "*", swipeDigit = "6",
                     onClick = { onKeyPress("*") },
                     onPress = { onKeyPressDown?.invoke("*") },
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor("*").background ?: keyBackgroundColor,
+                    textColor = styleFor("*").textColor ?: keyTextColor,
                     modifier = Modifier.weight(1f),
                     shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation,
@@ -542,8 +553,8 @@ private fun StrokeKeyboardContent(
                     digit = tr(R.string.s_fenci), swipeDigit = "7",
                     onClick = { onKeyPress("word_separator") },
                     onPress = { onKeyPressDown?.invoke("word_separator") },
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor(tr(R.string.s_fenci)).background ?: keyBackgroundColor,
+                    textColor = styleFor(tr(R.string.s_fenci)).textColor ?: keyTextColor,
                     modifier = Modifier.weight(1f),
                     shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation,
@@ -556,8 +567,8 @@ private fun StrokeKeyboardContent(
                     digit = "，", swipeDigit = "8",
                     onClick = { onKeyPress("，") },
                     onPress = { onKeyPressDown?.invoke("，") },
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor("，").background ?: keyBackgroundColor,
+                    textColor = styleFor("，").textColor ?: keyTextColor,
                     modifier = Modifier.weight(1f),
                     shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation,
@@ -570,8 +581,8 @@ private fun StrokeKeyboardContent(
                     digit = tr(R.string.s_ying), swipeDigit = "9",
                     onClick = { onKeyPress("ime_switch") },
                     onPress = { onKeyPressDown?.invoke("ime_switch") },
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor(tr(R.string.s_ying)).background ?: keyBackgroundColor,
+                    textColor = styleFor(tr(R.string.s_ying)).textColor ?: keyTextColor,
                     modifier = Modifier.weight(1f),
                     shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation,
@@ -587,8 +598,8 @@ private fun StrokeKeyboardContent(
                 StrokeSymbolButton(
                     text = "123",
                     onClick = { onKeyPress("number") },
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor("number").background ?: keyBackgroundColor,
+                    textColor = styleFor("number").textColor ?: keyTextColor,
                     modifier = Modifier.weight(1f),
                     onPress = { onKeyPressDown?.invoke("number") },
                     shadowEnabled = shadowEnabled,
@@ -602,8 +613,8 @@ private fun StrokeKeyboardContent(
                 StrokeSpaceButton(
                     onKeyPress = onKeyPress,
                     onKeyPressDown = onKeyPressDown,
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor("space").background ?: keyBackgroundColor,
+                    textColor = styleFor("space").textColor ?: keyTextColor,
                     modifier = Modifier.weight(1.8f),
                     shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation,
@@ -619,8 +630,8 @@ private fun StrokeKeyboardContent(
                 StrokeSymbolButton(
                     text = ".",
                     onClick = { onKeyPress(".") },
-                    backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor,
+                    backgroundColor = styleFor(".").background ?: keyBackgroundColor,
+                    textColor = styleFor(".").textColor ?: keyTextColor,
                     modifier = Modifier.weight(1f),
                     onPress = { onKeyPressDown?.invoke(".") },
                     shadowEnabled = shadowEnabled,
@@ -639,8 +650,8 @@ private fun StrokeKeyboardContent(
                 icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
                 onClick = { onKeyPress("delete") },
                 onLongClick = { onKeyPress("delete") },
-                backgroundColor = specialKeyBackgroundColor,
-                iconColor = specialKeyTextColor,
+                backgroundColor = styleFor("delete").background ?: specialKeyBackgroundColor,
+                iconColor = styleFor("delete").textColor ?: specialKeyTextColor,
                 modifier = Modifier.weight(1f),
                 a11yDescription = tr(R.string.s_tuige),
                 swipeText = if (compactMode) null else tr(R.string.s_qingkong),
@@ -662,8 +673,8 @@ private fun StrokeKeyboardContent(
             ResetKey(
                 onClick = { onKeyPress("clear_composition") },
                 onPress = { onKeyPressDown?.invoke("clear") },
-                backgroundColor = specialKeyBackgroundColor,
-                textColor = specialKeyTextColor,
+                backgroundColor = styleFor("clear").background ?: specialKeyBackgroundColor,
+                textColor = styleFor("clear").textColor ?: specialKeyTextColor,
                 modifier = Modifier.weight(1f),
                 shadowEnabled = shadowEnabled,
                 shadowElevation = shadowElevation,
@@ -673,8 +684,8 @@ private fun StrokeKeyboardContent(
             StrokeSymbolButton(
                 text = tr(R.string.s_queding),
                 onClick = { onKeyPress("enter") },
-                backgroundColor = specialKeyBackgroundColor,
-                textColor = specialKeyTextColor,
+                backgroundColor = styleFor("enter").background ?: specialKeyBackgroundColor,
+                textColor = styleFor("enter").textColor ?: specialKeyTextColor,
                 modifier = Modifier.weight(2f),
                 onPress = { onKeyPressDown?.invoke("enter") },
                 shadowEnabled = shadowEnabled,

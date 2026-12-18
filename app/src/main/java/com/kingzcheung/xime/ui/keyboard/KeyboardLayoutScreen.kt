@@ -74,7 +74,7 @@ fun KeyboardLayoutScreen(
     val accentColor = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme)
     val candidateSelectedBgColor =
         KeyboardThemes.getCandidateSelectedBgColor(uiState.themeId, uiState.isDarkTheme)
-    // 按键级背景使用的主题色 token（accent/primary/special/key/keyboard）统一在这里解析一次
+    // 按键级背景/文字使用的主题色 token（accent/primary/special/key/keyboard）统一在这里解析一次
     val keyStyleColors = remember(accentColor, specialKeyBgColor, keyBgColor, keyboardBgColor) {
         KeyStyleColors(
             accent = accentColor,
@@ -259,6 +259,7 @@ fun KeyboardLayoutScreen(
                     onKeyPressDown = callbacks.onKeyPressDown,
                     isFloatingMode = uiState.isFloatingMode,
                     specialKeyTextColor = specialKeyTextColor,
+                    isDarkTheme = uiState.isDarkTheme,
                     onGestureAction = onGestureAction,
                     schemaName = uiState.schemaName,
                     isSttEnabled = uiState.isSttEnabled,

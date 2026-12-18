@@ -286,7 +286,7 @@ private fun PanelKeyCell(id: String, env: QwertyRowEnv, modifier: Modifier = Mod
     val binding = KeysConfigHelper.getGestureFor(env.section, id, env.isAsciiMode)
     val tap = binding?.tap
     val commit = tap?.value?.takeIf { it.isNotEmpty() } ?: id
-    // 按键级外观覆盖：数字/运算符等面板值键同样支持 keys.<id> 的圆角与背景
+    // 按键级外观覆盖：数字/运算符等面板值键同样支持 keys.<id> 的圆角、背景与文字颜色
     val style = keyStyleOverride(env.section, id, env.isAsciiMode, env.isDarkTheme)
     val radius = style.cornerRadius ?: LocalKeyCornerRadius.current
     CompositionLocalProvider(LocalKeyCornerRadius provides radius) {

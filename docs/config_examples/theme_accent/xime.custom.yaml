@@ -11,7 +11,9 @@
 #   keyboard          键盘背景色
 #
 # 也可以混用固定色：background: 0x9FEF86；暗色单独指定用 background_dark。
-# 只写 background / corner_radius 不会覆盖按键原有手势。
+# 文字/图标颜色可用 text_color / text_color_dark 固定，写法同 background（含主题色记号）；
+# 不写时按背景亮度自动取深/浅色。
+# 只写 background / background_dark / text_color / text_color_dark / corner_radius 不会覆盖按键原有手势。
 # ═══════════════════════════════════════════════════════════════════════════
 
 metadata:

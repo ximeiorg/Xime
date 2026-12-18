@@ -24,7 +24,7 @@ internal data class KeyStyleColors(
 internal val LocalKeyStyleColors = staticCompositionLocalOf { KeyStyleColors() }
 
 /**
- * 单个按键的外观覆盖（`keyboard.<section>.keys.<id>` 的 corner_radius / background）。
+ * 单个按键的外观覆盖（`keyboard.<section>.keys.<id>` 的圆角 / 背景 / 文字颜色）。
  * 全部为 null 表示未配置，渲染完全沿用键盘级/主题默认。
  */
 internal data class KeyStyleOverride(
@@ -32,7 +32,7 @@ internal data class KeyStyleOverride(
     val background: Color? = null,
     val textColor: Color? = null,
 ) {
-    val isEmpty: Boolean get() = cornerRadius == null && background == null
+    val isEmpty: Boolean get() = cornerRadius == null && background == null && textColor == null
 }
 
 @Composable
@@ -47,12 +47,15 @@ internal fun keyStyleOverride(
         ?: KeyStyleOverride()
 
 internal fun KeyBinding.toKeyStyle(isDarkTheme: Boolean, colors: KeyStyleColors): KeyStyleOverride {
-    val spec = if (isDarkTheme) backgroundDark ?: background else background
-    val bg = spec?.resolve(colors)
+    val bgSpec = if (isDarkTheme) backgroundDark ?: background else background
+    val fgSpec = if (isDarkTheme) textColorDark ?: textColor else textColor
+    val bg = bgSpec?.resolve(colors)
+    val fg = fgSpec?.resolve(colors)
     return KeyStyleOverride(
         cornerRadius = cornerRadius?.takeIf { it >= 0 }?.dp,
         background = bg,
-        textColor = bg?.let(::contrastTextColor),
+        // 显式文字色优先；未配置（或记号无法解析）时再按背景亮度自动取对比色
+        textColor = fg ?: bg?.let(::contrastTextColor),
     )
 }
 
