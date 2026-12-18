@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.twotone.Image
@@ -267,7 +266,7 @@ fun CandidateBar(
             displayComments = emptyList()
             displayAssociation = emptyList()
             hasAnyMore = false
-            showLeftIcon = true
+            showLeftIcon = false
         }
         is CandidateBarState.Calculator -> {
             displayCandidates = s.candidates.take(20)
@@ -402,19 +401,6 @@ fun CandidateBar(
                             }
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    is CandidateBarState.ClipboardDisplay -> {
-                        Row(
-                            modifier = Modifier.padding(end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = tr(R.string.s_jianqieban),
-                                tint = visuals.accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
                     else -> {}
                 }
