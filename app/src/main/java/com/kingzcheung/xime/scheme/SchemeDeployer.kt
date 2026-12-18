@@ -33,8 +33,13 @@ internal object SchemeDeployer {
 
     /**
      * @param force 内容刚整体替换过（build 属于旧包）→ 删 build 全量重编。
+     * @param importedRecords 调用方尚未落库的最新导入词库清单；null 用 DB 现状。
      */
-    fun deploy(context: Context, force: Boolean = false): Result {
+    fun deploy(
+        context: Context,
+        force: Boolean = false,
+        importedRecords: List<ImportedDictManager.ImportedDict>? = null,
+    ): Result {
         val rimeDir = SchemeFiles.rimeDir(context)
         rimeDir.mkdirs()
 
@@ -50,7 +55,7 @@ internal object SchemeDeployer {
         runBlocking { PersonalDictManager.ensureSchemaPacks(context) }
         // 导入词库块按 DB 重建（坏档修复后、部署前，保证 packs 不丢）。
         runCatching {
-            runBlocking { ImportedDictManager.reconcileManagedBlocks(context) }
+            runBlocking { ImportedDictManager.reconcileManagedBlocks(context, importedRecords) }
         }.onFailure {
             FileLogger.w(TAG, "reconcile imported lexicon blocks failed: ${it.message}")
         }

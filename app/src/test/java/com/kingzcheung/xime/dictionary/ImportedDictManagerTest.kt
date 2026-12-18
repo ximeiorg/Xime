@@ -231,6 +231,49 @@ class ImportedDictManagerTest {
     }
 
     @Test
+    fun `activePackIds includes pending record and skips disabled or other namespace`() {
+        val records = listOf(
+            ImportedDictManager.ImportedDict(
+                id = "xime_import_a",
+                displayName = "a",
+                entryCount = 1,
+                attachedSchemas = listOf("pinyin_simp"),
+                namespaces = mapOf("pinyin_simp" to "translator"),
+                enabled = true,
+            ),
+            ImportedDictManager.ImportedDict(
+                id = "xime_import_b",
+                displayName = "b",
+                entryCount = 1,
+                attachedSchemas = listOf("pinyin_simp"),
+                namespaces = mapOf("pinyin_simp" to "translator"),
+                enabled = true,
+            ),
+            ImportedDictManager.ImportedDict(
+                id = "xime_import_disabled",
+                displayName = "c",
+                entryCount = 1,
+                attachedSchemas = listOf("pinyin_simp"),
+                namespaces = mapOf("pinyin_simp" to "translator"),
+                enabled = false,
+            ),
+            ImportedDictManager.ImportedDict(
+                id = "xime_import_other_ns",
+                displayName = "d",
+                entryCount = 1,
+                attachedSchemas = listOf("pinyin_simp"),
+                namespaces = mapOf("pinyin_simp" to "custom"),
+                enabled = true,
+            ),
+        )
+
+        assertEquals(
+            listOf("xime_import_a", "xime_import_b"),
+            ImportedDictManager.activePackIds(records, "pinyin_simp", "translator"),
+        )
+    }
+
+    @Test
     fun `t9 schema is importable when its main translator is script_translator`() {
         // issue #1369：内置拼音九键的 translators 也是 script_translator，
         // 旧版按 id 前缀排除导致它无法挂载导入词库。

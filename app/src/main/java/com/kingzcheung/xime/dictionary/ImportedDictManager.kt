@@ -174,9 +174,15 @@ object ImportedDictManager {
      *
      * 部署前调用：`custom.yaml` 坏档被守卫删除后，这里能把块重建回来；
      * 平时也顺手纠正被外部工具改乱的块（幂等）。
+     *
+     * [records] 非 null 时用调用方尚未落库的最新清单，避免部署把刚写入的
+     * 新导入/改绑/启停/删除结果覆盖回旧状态。
      */
-    suspend fun reconcileManagedBlocks(context: Context): Result<Unit> = runCatching {
-        val all = list(context)
+    suspend fun reconcileManagedBlocks(
+        context: Context,
+        records: List<ImportedDict>? = null,
+    ): Result<Unit> = runCatching {
+        val all = records ?: list(context)
         val schemes = all.flatMap { it.attachedSchemas }.distinct()
         if (schemes.isNotEmpty()) {
             applyPacksForSchemes(context, schemes, all)
@@ -204,7 +210,7 @@ object ImportedDictManager {
                 dictFile.copyTo(backupFile, overwrite = true)
                 dictFile.delete()
             }
-            SchemeDeployer.deploy(context)
+            SchemeDeployer.deploy(context, importedRecords = remaining)
             File(rimeDir, "build/${record.id}.table.bin").delete()
             dao(context).delete(record.id)
         } catch (e: Exception) {
@@ -234,7 +240,7 @@ object ImportedDictManager {
             namespaceHints = record.namespaces,
         )
         try {
-            SchemeDeployer.deploy(context)
+            SchemeDeployer.deploy(context, importedRecords = updated)
             if (enabled) {
                 val table = File(SchemaManager.getRimeDir(context), "build/${record.id}.table.bin")
                 if (!table.isFile) throw IOException(tr(R.string.s_ciku_meiyouchanwu, record.id))
@@ -271,12 +277,7 @@ object ImportedDictManager {
                     SchemaCustomPatch.readText(custom),
                     namespace,
                 )
-                val packs = records
-                    .filter {
-                        it.enabled && schemeId in it.attachedSchemas &&
-                            (it.namespaces[schemeId] ?: "translator") == namespace
-                    }
-                    .map { it.id }
+                val packs = activePackIds(records, schemeId, namespace)
 
                 // 方案原文件里声明的 packs 可能指向不存在的词典（如 pinyin_simp 的
                 // user_simp）。这种悬空项排在最前会让 librime 的 pack 循环丢掉
@@ -314,6 +315,18 @@ object ImportedDictManager {
         }
         return backups
     }
+
+    /** 指定方案/命名空间下应挂载的已启用词库 pack（按记录顺序）。 */
+    internal fun activePackIds(
+        records: List<ImportedDict>,
+        schemeId: String,
+        namespace: String,
+    ): List<String> = records
+        .filter {
+            it.enabled && schemeId in it.attachedSchemas &&
+                (it.namespaces[schemeId] ?: "translator") == namespace
+        }
+        .map { it.id }
 
     private fun restorePacks(backups: List<CustomBackup>) {
         for (backup in backups) {
@@ -655,7 +668,7 @@ object ImportedDictManager {
 
             // 未挂载时不写 packs，也不会有 table 产物；等用户绑定后再编译。
             if (schemeIds.isNotEmpty()) {
-                val deploy = SchemeDeployer.deploy(context)
+                val deploy = SchemeDeployer.deploy(context, importedRecords = existing + record)
                 val table = File(rimeDir, "build/$id.table.bin")
                 Log.i(TAG, "deploy ok=${deploy.ok} missing=${deploy.missingSchemas} table=${table.isFile}")
                 if (!table.isFile) {
@@ -727,7 +740,7 @@ object ImportedDictManager {
         val hints = old.namespaces + namespaces
         val backups = applyPacksForSchemes(context, affected, updated, hints)
         try {
-            SchemeDeployer.deploy(context)
+            SchemeDeployer.deploy(context, importedRecords = updated)
             val table = File(SchemaManager.getRimeDir(context), "build/${old.id}.table.bin")
             if (!table.isFile) throw IOException(tr(R.string.s_ciku_meiyouchanwu, old.id))
             dao(context).upsert(updated[index].toEntity())
