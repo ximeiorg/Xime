@@ -123,6 +123,7 @@ fun HandwritingKeyboardLayout(
     modifier: Modifier = Modifier,
     clearSignal: Int = 0,
     specialKeyTextColor: Color = Color.White,
+    isDarkTheme: Boolean = keyTextColor == Color(0xFFE8EAED),
 ) {
     val strokes = remember { mutableStateListOf<List<StrokePoint>>() }
     // 识别固化前缀（头部）：这些笔画已退出识别窗口（停顿定型/窗口超限滑窗）
@@ -150,6 +151,10 @@ fun HandwritingKeyboardLayout(
     val buttonGap = chrome.gapDp.dp
     val buttonFontSize = chrome.fontSizeSp.sp
     val sidePadding = chrome.sidePaddingDp.dp
+    val keyStyleColors = LocalKeyStyleColors.current
+    fun styleFor(id: String): KeyStyleOverride =
+        KeysConfigHelper.getGestureFor("handwriting", id)?.toKeyStyle(isDarkTheme, keyStyleColors)
+            ?: KeyStyleOverride()
     val sheetWPx = with(density) { sheetWidth.toPx() }
     val barHPx = with(density) { barHeight.toPx() }
     val recognizer = remember { OverlappedHandwritingRecognizer() }
@@ -291,15 +296,19 @@ fun HandwritingKeyboardLayout(
                 .padding(end = buttonGap, top = buttonGap, bottom = barHeight + buttonGap),
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            listOf("，", "。", "？", "！", tr(R.string.s_shanchu)).forEachIndexed { i, text ->
+            listOf("，" to "，", "。" to "。", "？" to "？", "！" to "！", tr(R.string.s_shanchu) to "delete").forEachIndexed { i, (text, id) ->
                 val pressed = pressedButton == i
+                val style = styleFor(id)
+                val radius = style.cornerRadius ?: keyCornerRadius
+                val textColor = style.textColor ?: keyTextColor
+                val bg = style.background ?: Color(0x12000000)
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(keyPadding)
-                        .clip(RoundedCornerShape(keyCornerRadius))
-                        .background(if (pressed) Color(0x80000000) else Color(0x12000000)),
+                        .clip(RoundedCornerShape(radius))
+                        .background(if (pressed) Color(0x80000000) else bg),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text, color = keyTextColor, fontSize = buttonFontSize,
+                    Text(text, color = textColor, fontSize = buttonFontSize,
                         fontWeight = if (text.length <= 1) FontWeight.Normal else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         fontFamily = AppFonts.keyFontFamily)
@@ -319,8 +328,12 @@ fun HandwritingKeyboardLayout(
                   "ABC" to "ime_switch", tr(R.string.s_huanxing) to "enter"
             ).forEachIndexed { i, (text, action) ->
                 val idx = i + 5
-                val bg = if (text == tr(R.string.s_fuhao) || text == tr(R.string.s_huanxing)) specialKeyBackgroundColor else keyBackgroundColor
-                val txtColor = if (text == tr(R.string.s_fuhao) || text == tr(R.string.s_huanxing)) specialKeyTextColor else keyTextColor
+                val style = styleFor(action)
+                val radius = style.cornerRadius ?: keyCornerRadius
+                val defaultBg = if (action == "symbol" || action == "enter") specialKeyBackgroundColor else keyBackgroundColor
+                val defaultTxtColor = if (action == "symbol" || action == "enter") specialKeyTextColor else keyTextColor
+                val bg = style.background ?: defaultBg
+                val txtColor = style.textColor ?: defaultTxtColor
                 val w = when (text) {
                     tr(R.string.s_kongge) -> 1.8f
                     "123", "ABC" -> 0.7f
@@ -328,7 +341,7 @@ fun HandwritingKeyboardLayout(
                 }
                 Box(
                     modifier = Modifier.weight(w).fillMaxSize().padding(keyPadding)
-                        .clip(RoundedCornerShape(keyCornerRadius))
+                        .clip(RoundedCornerShape(radius))
                         .background(if (pressedButton == idx) Color(0x40000000) else bg),
                     contentAlignment = Alignment.Center
                 ) {

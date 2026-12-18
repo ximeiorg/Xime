@@ -431,8 +431,12 @@ color_schemes:
 #                      key               普通键底色
 #                      keyboard          键盘背景色
 #   background_dark: 暗色背景；不写时主题色记号会自动取暗色主题对应色
+#   text_color:      该键文字/图标颜色（固定色或上述主题色记号）；不写时按背景亮度自动取深/浅色
+#   text_color_dark: 暗色文字/图标颜色；不写时沿用 text_color
 #   例：enter: { corner_radius: 14, background: accent }
-#   背景改色后键面文字会按背景亮度自动取深/浅色。
+#   背景改色后键面文字默认按背景亮度自动取深/浅色；显式文字色优先于自动结果。
+#   背景与文字颜色适用于全键盘、数字/常用符号面板、九键、笔画和手写；
+#   corner_radius 目前只作用于全键盘与面板，九键/笔画/手写沿用键盘级圆角。
 #
 # 左右滑与整片键盘滑动移动光标的关系：
 #   在键盘区域横向滑动默认用于移动光标；若某键配置了 swipe_left / swipe_right，
@@ -527,8 +531,8 @@ keyboard:
   # （handwriting 手写键盘的键面尺寸写在代码里，圆角同样认 handwriting 这个名字）；
   # 平板设备档另可写 <键盘名>_tablet（平板上覆盖同名基础覆盖，见下方示例）。
   # 例如：t9: { corner_radius: 8, spacing_x: 1, spacing_y: 2 }
-  # 单个按键也可在对应键盘的 keys.<id> 下写 corner_radius / background / background_dark
-  # 覆盖外观（见下方「26 键全键盘手势配置」说明），未写则沿用这里的全局值。
+  # 单个按键也可在对应键盘的 keys.<id> 下写 corner_radius / background / background_dark /
+  # text_color / text_color_dark 覆盖外观（见下方「26 键全键盘手势配置」说明），未写则沿用这里的全局值。
   # alpha_dark:    深色主题下的键帽不透明度上限（%），不写时沿用 alpha
   # alpha:         键帽不透明度**上限**（%，默认 100 = 不限制）。只压低不抬高：
   #                浅色键帽 0xFFFFFF 会被压到该值；暗色键帽 0x60FFFFFF（38%）本来就是半透明，

@@ -1080,6 +1080,14 @@ fun KeyboardView(
                     }
 
                     MainType.HANDWRITING -> {
+                        CompositionLocalProvider(
+                            LocalKeyStyleColors provides KeyStyleColors(
+                                accent = accentColor,
+                                special = specialKeyBgColor,
+                                key = keyBgColor,
+                                keyboard = keyboardBgColor,
+                            )
+                        ) {
                         HandwritingKeyboardLayout(
                             onKeyPress = { key ->
                                 when (key) {
@@ -1193,8 +1201,10 @@ fun KeyboardView(
                             keyTextColor = keyTextColor,
                             specialKeyBackgroundColor = specialKeyBgColor,
                             specialKeyTextColor = specialKeyTextColor,
+                            isDarkTheme = state.isDarkTheme,
                             modifier = Modifier.weight(1f),
                         )
+                        }
                         if (state.keyboardBottomPaddingDp > 0) {
                             Spacer(modifier = Modifier.height(state.keyboardBottomPaddingDp.dp))
                         }

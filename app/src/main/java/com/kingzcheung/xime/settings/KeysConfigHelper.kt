@@ -266,6 +266,8 @@ internal fun parseKeyBinding(
     var cornerRadius: Int? = null
     var background: KeyColor? = null
     var backgroundDark: KeyColor? = null
+    var textColor: KeyColor? = null
+    var textColorDark: KeyColor? = null
     for ((kNode, vNode) in map.entries) {
         val name = (kNode as? com.charleskorn.kaml.YamlScalar)?.content ?: continue
         val scalar = (vNode as? com.charleskorn.kaml.YamlScalar)?.content
@@ -282,17 +284,19 @@ internal fun parseKeyBinding(
             "corner_radius" -> cornerRadius = scalar?.toIntOrNull()
             "background" -> background = scalar?.let(::parseKeyColor)
             "background_dark" -> backgroundDark = scalar?.let(::parseKeyColor)
+            "text_color" -> textColor = scalar?.let(::parseKeyColor)
+            "text_color_dark" -> textColorDark = scalar?.let(::parseKeyColor)
         }
     }
     return KeyBinding(tap, doubleTap, longPress, swipeUp, swipeDown, swipeLeft, swipeRight, width,
-        cornerRadius, background, backgroundDark)
+        cornerRadius, background, backgroundDark, textColor, textColorDark)
 }
 
 /**
- * 解析按键背景：
+ * 解析按键级颜色（背景/文字）：
  * - 0xRRGGBB / 0xAARRGGBB → 固定颜色
  * - accent / primary / special / key / keyboard（可带 theme. 前缀）→ 主题色记号
- * - 其它值视为未配置，保持默认背景
+ * - 其它值视为未配置，保持默认颜色
  */
 private fun parseKeyColor(value: String): KeyColor? {
     val trimmed = value.trim()
@@ -923,7 +927,13 @@ object KeysConfigHelper {
 
     /** 按段取键手势：qwerty 走主键盘缓存（含合并键段激活态），面板段走面板缓存。 */
     fun getGestureFor(section: String, key: String, isAsciiMode: Boolean = false): KeyBinding? =
-        if (section == "qwerty") getKeyGesture(key, isAsciiMode) else _panelGestureConfigs[section]?.get(key)
+        when (section) {
+            "qwerty" -> getKeyGesture(key, isAsciiMode)
+            SECTION_TYPE_T9 -> getT9KeyGesture(key)
+            SECTION_TYPE_STROKE -> getStrokeKeyGesture(key)
+            SECTION_TYPE_HANDWRITING -> getHandwritingKeyGesture(key)
+            else -> _panelGestureConfigs[section]?.get(key)
+        }
 
     // 字体配置缓存
     private var keyboardFontConfig: KeyboardFontConfig = KeyboardFontConfig()
@@ -1004,6 +1014,7 @@ object KeysConfigHelper {
     // 方案切换时由 [setActiveKeyboardSchema] 换入。
     private var _t9GestureConfigs: Map<String, KeyBinding> = emptyMap()
     private var _strokeGestureConfigs: Map<String, KeyBinding> = emptyMap()
+    private var _handwritingGestureConfigs: Map<String, KeyBinding> = emptyMap()
     private var _t9LayoutsBySection: Map<String, KeyboardT9Config> = emptyMap()
     private var _t9GestureConfigsBySection: Map<String, Map<String, KeyBinding>> = emptyMap()
     private var _strokeLayoutsBySection: Map<String, KeyboardStrokeConfig> = emptyMap()
@@ -1277,6 +1288,7 @@ object KeysConfigHelper {
             _t9GestureConfigs = t9GestureConfigsBySection[SECTION_TYPE_T9] ?: emptyMap()
             keyboardStrokeConfig = strokeLayoutsBySection[SECTION_TYPE_STROKE] ?: keyboardStrokeConfig
             _strokeGestureConfigs = strokeGestureConfigsBySection[SECTION_TYPE_STROKE] ?: emptyMap()
+            _handwritingGestureConfigs = parseGesturesSection(context, SECTION_TYPE_HANDWRITING)
             _activeT9Section = SECTION_TYPE_T9
             _activeStrokeSection = SECTION_TYPE_STROKE
             // 面板段（数字/常用符号）装载：布局 + 手势，支持 <section>_tablet 设备档变体
@@ -2644,6 +2656,9 @@ object KeysConfigHelper {
     /** 获取笔画键手势配置（xime.yaml keyboard.stroke.keys，custom 键级覆盖）。
      *  键 id 为键面标签：一/丨/丿/丶/乛、*、分词、，、英。 */
     fun getStrokeKeyGesture(key: String): KeyBinding? = _strokeGestureConfigs[key]
+
+    /** 获取手写键盘按键配置（keyboard.handwriting.keys，用于按键级配色等外观覆盖）。 */
+    fun getHandwritingKeyGesture(key: String): KeyBinding? = _handwritingGestureConfigs[key]
 
     /** 获取某个按键的手势配置。 */
     fun getKeyGesture(key: String): KeyBinding? = keyGestureConfig[key.lowercase()]

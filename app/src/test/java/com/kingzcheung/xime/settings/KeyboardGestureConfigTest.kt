@@ -438,7 +438,7 @@ class KeyboardGestureConfigTest {
         assertTrue(binding.swipeUp!!.bubble)
     }
 
-    // ── 按键级外观覆盖（corner_radius / background） ──
+    // ── 按键级外观覆盖（corner_radius / background / text_color） ──
 
     @Test
     fun `按键级圆角与背景可解析`() {
@@ -474,6 +474,24 @@ class KeyboardGestureConfigTest {
         assertEquals(KeyColor.Hex(0x80FFFFFFL), kc.background)
         assertNull(kc.backgroundDark)
         assertNull(kc.cornerRadius)
+    }
+
+    @Test
+    fun `按键级文字颜色可解析亮暗色及主题记号`() {
+        val kc = parse(
+            """enter: { background: 0xFF1F2937, text_color: 0xFFFFE082, text_color_dark: theme.accent }"""
+        )["enter"]!!
+        assertEquals(KeyColor.Hex(0xFFFFE082L), kc.textColor)
+        assertEquals(KeyColor.Token("accent"), kc.textColorDark)
+    }
+
+    @Test
+    fun `按键级文字颜色未配置或非法时保持自动对比`() {
+        val kc = parse(
+            """q: { background: 0xFFFF8A80, text_color: not-a-color, text_color_dark: "0x" }"""
+        )["q"]!!
+        assertNull(kc.textColor)
+        assertNull(kc.textColorDark)
     }
 
     // ── 外观-only 覆盖的合并规则 ──
@@ -520,6 +538,81 @@ class KeyboardGestureConfigTest {
         assertEquals("x", q.tap!!.value)
         assertNull(q.swipeUp)
         assertNull(q.longPress)
+    }
+
+    @Test
+    fun `只写文字颜色时保留默认手势`() {
+        val default = """
+            keyboard:
+              qwerty:
+                keys:
+                  enter: { tap: "enter", long_press: { display: bubble, values: ["发送"] } }
+        """.trimIndent()
+        val custom = """
+            keyboard:
+              qwerty:
+                keys:
+                  enter: { text_color: 0xFF0D3B66, text_color_dark: 0xFFFFE082 }
+        """.trimIndent()
+        val (zh, _) = KeysConfigHelper.parseKeyboardGestureTexts(default, custom)!!
+        val enter = zh["enter"]!!
+        assertEquals("enter", enter.tap!!.value)
+        assertEquals(1, enter.longPress!!.values.size)
+        assertEquals(KeyColor.Hex(0xFF0D3B66L), enter.textColor)
+        assertEquals(KeyColor.Hex(0xFFFFE082L), enter.textColorDark)
+    }
+
+    @Test
+    fun `外观覆盖合并时文字颜色逐项回退基座`() {
+        val default = """
+            keyboard:
+              qwerty:
+                keys:
+                  enter: { background: 0xFF111111, text_color: 0xFF222222, text_color_dark: 0xFF333333 }
+        """.trimIndent()
+        val custom = """
+            keyboard:
+              qwerty:
+                keys:
+                  enter: { text_color: 0xFF444444 }
+        """.trimIndent()
+        val (zh, _) = KeysConfigHelper.parseKeyboardGestureTexts(default, custom)!!
+        val enter = zh["enter"]!!
+        assertEquals(KeyColor.Hex(0xFF111111L), enter.background)
+        assertEquals(KeyColor.Hex(0xFF444444L), enter.textColor)
+        assertEquals(KeyColor.Hex(0xFF333333L), enter.textColorDark)
+    }
+
+    @Test
+    fun `九键笔画手写布局支持按键级配色`() {
+        val yaml = """
+            keyboard:
+              t9:
+                keys:
+                  "2": { background: 0xFFFFB74D, background_dark: 0xFFE65100, text_color: 0xFF202124, text_color_dark: 0xFF100C12 }
+              stroke:
+                keys:
+                  "一": { background: 0xFFFF8A80, text_color: 0xFF202124 }
+              handwriting:
+                keys:
+                  "，": { background: 0xFF4DD0E1, background_dark: 0xFF00838F, text_color_dark: 0xFFFFFFFF }
+        """.trimIndent()
+
+        val t9 = KeysConfigHelper.parseKeyboardYamlSection(yaml, "t9")!!["2"]!!
+        assertEquals(KeyColor.Hex(0xFFFFB74DL), t9.background)
+        assertEquals(KeyColor.Hex(0xFFE65100L), t9.backgroundDark)
+        assertEquals(KeyColor.Hex(0xFF202124L), t9.textColor)
+        assertEquals(KeyColor.Hex(0xFF100C12L), t9.textColorDark)
+
+        val stroke = KeysConfigHelper.parseKeyboardYamlSection(yaml, "stroke")!!["一"]!!
+        assertEquals(KeyColor.Hex(0xFFFF8A80L), stroke.background)
+        assertEquals(KeyColor.Hex(0xFF202124L), stroke.textColor)
+
+        val handwriting = KeysConfigHelper.parseKeyboardYamlSection(yaml, "handwriting")!!["，"]!!
+        assertEquals(KeyColor.Hex(0xFF4DD0E1L), handwriting.background)
+        assertEquals(KeyColor.Hex(0xFF00838FL), handwriting.backgroundDark)
+        assertEquals(KeyColor.Hex(0xFFFFFFFFL), handwriting.textColorDark)
+        assertNull(handwriting.textColor)
     }
 
     // ── 辅助 ──

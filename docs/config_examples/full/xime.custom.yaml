@@ -75,7 +75,10 @@ color_schemes:
 #                    也可写主题色记号：accent / primary（强调色）、
 #                    special（特殊键色）、key（普通键底色）、keyboard（键盘背景色）
 #   background_dark: 暗色背景；不写时主题色记号会自动取暗色主题对应色
+#   text_color:      该键文字/图标颜色，固定色或上述主题色记号均可；不写则按背景亮度自动取深/浅色
+#   text_color_dark: 暗色模式下的文字/图标颜色；不写时沿用 text_color
 #   例：enter: { corner_radius: 14, background: accent }
+#   例：enter: { background: 0xFF37474F, text_color: 0xFFFFFFFF }
 #
 # 每个手势的值格式：
 #   - 字符串 "a" → 上屏该文本，显示也是它

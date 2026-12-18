@@ -628,7 +628,7 @@ internal data class QwertyRowEnv(
     val ctrlFontSize: TextUnit? = null,
     /** 手势/宽度配置来源段名（主键盘 = "qwerty"；面板 = number / common_symbols…）。 */
     val section: String = "qwerty",
-    /** 当前是否暗色主题：按键级 background_dark 按此选择。 */
+    /** 当前是否暗色主题：按键级 background_dark / text_color_dark 按此选择。 */
     val isDarkTheme: Boolean = false,
 )
 
@@ -1766,7 +1766,7 @@ fun KeyboardRowWithConfig(
     keyWidths: List<Float>? = null,
     /** 手机横屏紧凑档：改用 [SwipeableKeyButtonLandscape]（主字符与上滑提示垂直堆叠、手势阈值收紧）。 */
     compactButton: Boolean = false,
-    /** 当前是否暗色主题：按键级 background_dark 按此选择。 */
+    /** 当前是否暗色主题：按键级 background_dark / text_color_dark 按此选择。 */
     isDarkTheme: Boolean = false,
 ) {
     Row(
@@ -1886,7 +1886,7 @@ fun KeyboardRowWithConfig(
                     selectedLabel, longPressGestureMap, onKeyPress, onCommitText, onGestureAction)
             } }
 
-            // 按键级外观覆盖（keys.<id> 的 corner_radius / background）；未配置时用行级默认
+            // 按键级外观覆盖（圆角 / 背景 / 文字颜色）；未配置时用行级默认
             val keyStyle = keyStyleOverride("qwerty", key, isAsciiMode, isDarkTheme)
             val keyBackground = keyStyle.background ?: config.keyBackgroundColor
             val keyText = keyStyle.textColor ?: config.keyTextColor
