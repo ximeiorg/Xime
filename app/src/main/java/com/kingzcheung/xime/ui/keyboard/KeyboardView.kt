@@ -354,7 +354,7 @@ fun KeyboardView(
                 cs.candidates, cs.candidateComments, cs.inputText, cs.preeditText, cs.isComposing,
                 cs.associationCandidates, cs.pendingEnglishText, cs.isShowingRecentClipboard, cs.hasNextPage,
                 state.isCalculatorMode, handwritingCandidates, handwritingComments, showHandwritingCandidates,
-                railExpanded, cs.preeditCaretPos, state.recentClipboardItems,
+                railExpanded, cs.preeditCaretPos, state.recentClipboardCandidates,
             ) {
                 if (showHandwritingCandidates) {
                     CandidateBarState.AssociationOnly(
@@ -380,7 +380,7 @@ fun KeyboardView(
                         preeditCaretPos = cs.preeditCaretPos,
                         // 剪贴板态：与 cs.candidates 同序同长，非图片位为 null（展开态数据源不同则不带图片）
                         clipboardImages = if (cs.isShowingRecentClipboard && railExpanded.isEmpty()) {
-                            state.recentClipboardItems.map { if (it.isImage) it else null }
+                            state.recentClipboardCandidates.map { it.imageItem }
                         } else {
                             emptyList()
                         },

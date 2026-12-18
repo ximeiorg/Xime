@@ -89,6 +89,10 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import com.kingzcheung.xime.association.AssociationService
+import com.kingzcheung.xime.clipboard.ClipboardCandidate
+import com.kingzcheung.xime.clipboard.ClipboardCandidateBuilder
+import com.kingzcheung.xime.clipboard.ClipboardEntityExtractor
+import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.clipboard.sync.ChannelPolicy
 import com.kingzcheung.xime.clipboard.sync.ClipboardSyncBridge
@@ -314,7 +318,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val voiceAmplitudeState = mutableFloatStateOf(0f)
     private val voiceSpectrumState = mutableStateOf(FloatArray(16))
     private val quickSendItemsState = mutableStateOf<List<com.kingzcheung.xime.clipboard.ClipboardItem>>(emptyList())
-    internal val recentClipboardItemsState = mutableStateOf<List<com.kingzcheung.xime.clipboard.ClipboardItem>>(emptyList())
+    internal val recentClipboardCandidatesState = mutableStateOf<List<ClipboardCandidate>>(emptyList())
 
 
     private val bottomInsetPxState = mutableStateOf(0)
@@ -554,6 +558,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     private var sharedPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var clipboardCollectorJob: kotlinx.coroutines.Job? = null
+    private var clipboardEntityJob: Job? = null
     
     internal val feedbackManager = FeedbackManager(this)
 
@@ -1833,10 +1838,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 inputText = cand.inputText,
                                 preeditText = cand.preeditText,
                                 // 紧凑/浮空候选栏只渲染文本：图片位替换为「图片」标签，
-                                // 长度与顺序不变（点选索引仍与 recentClipboardItemsState 对齐）
+                                // 长度与顺序不变（点选索引仍与 recentClipboardCandidatesState 对齐）
                                 candidates = cand.candidates.mapIndexed { i, text ->
                                     if (cand.isShowingRecentClipboard &&
-                                        recentClipboardItemsState.value.getOrNull(i)?.isImage == true
+                                        recentClipboardCandidatesState.value.getOrNull(i)?.isImage == true
                                     ) {
                                         tr(R.string.s_tupian_2)
                                     } else {
@@ -1921,7 +1926,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             isHandwritingMode,
                             clipboardItemsState.value,
                             quickSendItemsState.value,
-                            recentClipboardItemsState.value,
+                            recentClipboardCandidatesState.value,
                             calculatorEngine.isActive(),
                             ) {
                                 KeyboardUiState(
@@ -1940,7 +1945,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     keyboardBottomPaddingDp = state.keyboardBottomPaddingDp,
                                     clipboardItems = clipboardItemsState.value,
                                     quickSendItems = quickSendItemsState.value,
-                                    recentClipboardItems = recentClipboardItemsState.value,
+                                    recentClipboardCandidates = recentClipboardCandidatesState.value,
                                     isVoiceMode = state.isVoiceMode,
                                     voiceSticky = state.voiceSticky,
                                     voiceBottomActive = state.voiceButtonState.bottomActive,
@@ -2582,12 +2587,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 获取最近30秒的剪切板内容
         ensureClipboardManagerInitialized()
         try {
-            recentClipboardItemsState.value = clipboardManager.getRecentItems(30)
-            // 将最近剪切板内容显示在候选栏
-            candidateState.value = candidateState.value.copy(
-                candidates = recentClipboardItemsState.value.map { it.text },
-                candidateComments = emptyList(),
-                isShowingRecentClipboard = true
+            publishRecentClipboardCandidates(
+                clipboardManager.getRecentItems(30),
+                resetComposition = false,
             )
         } catch (e: Exception) {
             FileLogger.e(TAG, "Failed to get recent clipboard items", e)
@@ -2597,32 +2599,79 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         clipboardCollectorJob?.cancel()
         clipboardCollectorJob = serviceScope.launch {
             clipboardManager.clipboardItems.collect { _ ->
-                val items = clipboardManager.getRecentItems(30)
-                recentClipboardItemsState.value = items
-                if (items.isNotEmpty()) {
-                    // 清空Rime联想词等
-                    rimeEngine.clearComposition()
-                    candidateState.value = candidateState.value.copy(
-                        candidates = items.map { it.text.take(8) + if (it.text.length > 8) "..." else "" },
-                        candidateComments = emptyList(),
-                        inputText = "",
-                        isComposing = false,
-                        associationCandidates = emptyList(),
-                        isShowingRecentClipboard = true
+                try {
+                    publishRecentClipboardCandidates(
+                        clipboardManager.getRecentItems(30),
+                        resetComposition = true,
                     )
-                } else if (candidateState.value.isShowingRecentClipboard) {
-                    // 如果没有recent items，清空候选栏
-                    candidateState.value = candidateState.value.copy(
-                        candidates = emptyList(),
-                        candidateComments = emptyList(),
-                        isShowingRecentClipboard = false,
-                        candidateActions = emptyList()
-                    )
+                } catch (e: Exception) {
+                    FileLogger.e(TAG, "Failed to update recent clipboard candidates", e)
                 }
             }
         }
 
         attribute?.let { updateEnterKeyText(it) }
+    }
+
+    /**
+     * 发布近期剪贴板候选：先同步展示规则拆分结果，再异步用系统 TextClassifier
+     * 识别实体（电话/日期/金额/URL 等）刷新候选，系统不可用或失败时保持规则结果。
+     */
+    private fun publishRecentClipboardCandidates(
+        items: List<ClipboardItem>,
+        resetComposition: Boolean,
+    ) {
+        clipboardEntityJob?.cancel()
+        val base = ClipboardCandidateBuilder.build(items)
+        applyRecentClipboardCandidates(base, resetComposition)
+        if (items.none { !it.isImage && it.text.length >= 2 }) return
+        clipboardEntityJob = serviceScope.launch {
+            val spans = ClipboardEntityExtractor.extract(this@XimeInputMethodService, items)
+            if (spans.isEmpty()) return@launch
+            val enhanced = ClipboardCandidateBuilder.build(items, spans)
+            if (enhanced == base) return@launch
+            recentClipboardCandidatesState.value = enhanced
+            // 仅当候选栏仍展示剪贴板时刷新，避免覆盖用户正在打字的候选
+            if (candidateState.value.isShowingRecentClipboard) {
+                candidateState.value = candidateState.value.copy(candidates = enhanced.map { it.label })
+            }
+        }
+    }
+
+    private fun applyRecentClipboardCandidates(
+        candidates: List<ClipboardCandidate>,
+        resetComposition: Boolean,
+    ) {
+        recentClipboardCandidatesState.value = candidates
+        if (candidates.isEmpty()) {
+            if (candidateState.value.isShowingRecentClipboard) {
+                candidateState.value = candidateState.value.copy(
+                    candidates = emptyList(),
+                    candidateComments = emptyList(),
+                    isShowingRecentClipboard = false,
+                    candidateActions = emptyList()
+                )
+            }
+            return
+        }
+        if (resetComposition) {
+            // 清空Rime联想词等
+            rimeEngine.clearComposition()
+            candidateState.value = candidateState.value.copy(
+                candidates = candidates.map { it.label },
+                candidateComments = emptyList(),
+                inputText = "",
+                isComposing = false,
+                associationCandidates = emptyList(),
+                isShowingRecentClipboard = true
+            )
+        } else {
+            candidateState.value = candidateState.value.copy(
+                candidates = candidates.map { it.label },
+                candidateComments = emptyList(),
+                isShowingRecentClipboard = true
+            )
+        }
     }
     
     private val highlightIndex = mutableIntStateOf(0)
@@ -3006,7 +3055,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 会话结束：引擎 ascii 归位默认中文，英文态不跨会话残留
         asciiModeController.restoreDefaultChoice()
         clearInputState()
-        recentClipboardItemsState.value = emptyList()
+        clipboardEntityJob?.cancel()
+        recentClipboardCandidatesState.value = emptyList()
     }
     
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -3020,7 +3070,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onWindowHidden() {
         super.onWindowHidden()
         clearInputState()
-        recentClipboardItemsState.value = emptyList()
+        clipboardEntityJob?.cancel()
+        recentClipboardCandidatesState.value = emptyList()
         // 键盘隐藏时重置快捷发送表单临时态：表单开启状态下直接隐藏键盘（未走 onClose）
         // 会把 showQuickSendForm 残留到下次弹窗，候选栏上方渲染出残留表单背景造成遮挡；
         // 回车键文案也需一并还原（打开表单时被改为"确定"）。

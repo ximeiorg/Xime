@@ -1429,13 +1429,18 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             return
         }
         
-        if (service.candidateState.value.isShowingRecentClipboard && index >= 0 && index < service.recentClipboardItemsState.value.size) {
-            // 文本与图片共用同一候选索引空间：图片走"commitContent 直插 → 失败落系统剪贴板"链路
-            val item = service.recentClipboardItemsState.value[index]
-            if (item.isImage) {
-                service.textCommit.selectClipboardImage(item)
+        if (service.candidateState.value.isShowingRecentClipboard &&
+            index >= 0 &&
+            index < service.recentClipboardCandidatesState.value.size
+        ) {
+            // 文本与图片共用同一候选索引空间：图片走"commitContent 直插 → 失败落系统剪贴板"链路；
+            // 文本候选可能是原文或自动拆出的片段，统一按来源条目消费。
+            val candidate = service.recentClipboardCandidatesState.value[index]
+            val image = candidate.imageItem
+            if (image != null) {
+                service.textCommit.selectClipboardImage(image)
             } else {
-                service.textCommit.selectClipboardItem(item.text)
+                service.textCommit.selectClipboardItem(candidate.commitText, candidate.sourceItemId)
             }
             service.candidateState.value = service.candidateState.value.copy(
                 isShowingRecentClipboard = false,

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.kingzcheung.xime.clipboard.ClipboardCandidate
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.keyboard.KeyboardPage
@@ -70,7 +71,7 @@ data class KeyboardUiState(
     val deploymentMessage: String = "",
     val clipboardItems: List<ClipboardItem> = emptyList(),
     val quickSendItems: List<ClipboardItem> = emptyList(),
-    val recentClipboardItems: List<ClipboardItem> = emptyList(),
+    val recentClipboardCandidates: List<ClipboardCandidate> = emptyList(),
     val isVoiceMode: Boolean = false,
     val voiceSticky: Boolean = false,
     val voiceBottomActive: Boolean = false,

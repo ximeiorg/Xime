@@ -120,7 +120,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
     }
     
 
-    internal fun selectClipboardItem(text: String) {
+    internal fun selectClipboardItem(text: String, sourceItemId: Long? = null) {
         if (service.candidateState.value.isComposing) {
             service.keyRouter.postRimeJob {
                 service.rimeEngine.clearComposition()
@@ -129,8 +129,13 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
                 }
             }
         }
-        // 标记为已消费：候选栏/剪贴板点选上屏后不再重复出现在候选栏
-        service.clipboardManager.markConsumed(text)
+        // 标记为已消费：候选栏/剪贴板点选上屏后不再重复出现在候选栏；
+        // 候选栏自动拆出的片段按来源条目 id 消费，避免把片段文本当成原文匹配。
+        if (sourceItemId != null) {
+            service.clipboardManager.markConsumedById(sourceItemId)
+        } else {
+            service.clipboardManager.markConsumed(text)
+        }
         // 粘贴不计打字统计（不投 text_committed），联想照常
         service.commitPastedText(text)
         service.clipboardManager.copyToSystemClipboard(text)
