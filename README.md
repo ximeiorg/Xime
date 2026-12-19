@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.jpg" alt="Xime Logo" width="600">
+  <img src="docs/logo.png" alt="Xime Logo" width="760">
 </p>
 
 <h1 align="center">Xime - Wubi / Pinyin Input Method for Android</h1>

@@ -3,7 +3,7 @@
 Xime 的**源代码**遵循 [GPLv3](LICENSE) 协议开源，但下列**品牌资产不属于**该开源授权范围，保留所有权利：
 
 - "Xime" 名称（应用名、仓库名、对外宣传用语）
-- 项目 Logo（`docs/logo.jpg`）
+- 项目 Logo（`docs/logo.png`）
 - 应用启动图标及包名 `com.kingzcheung.xime` 等标识性资源
 - 官方发布渠道（如官方签名构建的 APK、官方应用商店账号）
 
