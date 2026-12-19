@@ -18,6 +18,11 @@ object MnnPredictionEngine {
     // 输入字符上限：模型 64 token（≈ 90–100 字），native 侧按 token 再截断一次
     private const val MAX_CONTEXT_LENGTH = 96
 
+    // 原生只按分数返回候选，标点/重复前缀需要在客户端过滤；多取一些保证过滤后有足够候选
+    private const val RAW_CANDIDATE_MULTIPLIER = 4
+
+    private val SPECIAL_TOKENS = setOf("[PAD]", "[BOS]", "[EOS]", "[UNK]")
+
     /** fp32：最稳但慢；fp16：ARMv8.2+ 走 fp16，其余设备自动退化到 fp32 */
     const val PRECISION_NORMAL = 0
     const val PRECISION_LOW = 2
@@ -82,13 +87,15 @@ object MnnPredictionEngine {
     }
 
     fun predict(inputText: String, topK: Int = 20): List<AssociationCandidate> {
+        val limit = topK.coerceAtLeast(1)
         val trimmed = if (inputText.length > MAX_CONTEXT_LENGTH) {
             inputText.takeLast(MAX_CONTEXT_LENGTH)
         } else {
             inputText
         }
         val inputIds = nativeEncode(trimmed) ?: return emptyList()
-        val result = nativePredict(inputIds, topK) ?: return emptyList()
+        if (inputIds.isEmpty()) return emptyList()
+        val result = nativePredict(inputIds, limit * RAW_CANDIDATE_MULTIPLIER) ?: return emptyList()
 
         val candidates = mutableListOf<AssociationCandidate>()
         for (i in result.indices step 2) {
@@ -96,7 +103,34 @@ object MnnPredictionEngine {
             val score = result[i + 1].toFloatOrNull() ?: continue
             candidates.add(AssociationCandidate(word, score))
         }
-        return candidates
+        return selectCandidates(candidates, limit)
+    }
+
+    /**
+     * 联想候选后处理，与训练侧推理约定保持一致：
+     * 过滤特殊 token 与纯标点，并按前缀去重（模型同时给出「买」「买个」时只留高分者）。
+     * 输入需按分数降序排列。
+     */
+    internal fun selectCandidates(
+        candidates: List<AssociationCandidate>,
+        limit: Int,
+    ): List<AssociationCandidate> {
+        if (limit <= 0) return emptyList()
+        val picked = ArrayList<AssociationCandidate>(limit)
+        for (candidate in candidates) {
+            if (picked.size >= limit) break
+            val word = candidate.text
+            if (!isUsableCandidate(word)) continue
+            if (picked.any { word.startsWith(it.text) || it.text.startsWith(word) }) continue
+            picked.add(candidate)
+        }
+        return picked
+    }
+
+    internal fun isUsableCandidate(word: String): Boolean {
+        if (word.isEmpty() || word in SPECIAL_TOKENS) return false
+        // 纯标点/符号（如「，」「。」）不进入联想候选
+        return word.any { it.isLetterOrDigit() }
     }
 
     /**
