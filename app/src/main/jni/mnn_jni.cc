@@ -181,7 +181,7 @@ Java_com_kingzcheung_xime_association_MnnPredictionEngine_nativeEncode(
                 for (size_t k = i; k < i + tlen; k++) joined += chars[k];
                 if (joined == token) {
                     auto vit = g_vocab.find(token);
-                    ids.push_back(vit != g_vocab.end() ? vit->second : g_unk_id);
+                    if (vit != g_vocab.end()) ids.push_back(vit->second);
                     i += tlen;
                     matched = true;
                     break;
@@ -190,7 +190,8 @@ Java_com_kingzcheung_xime_association_MnnPredictionEngine_nativeEncode(
         }
         if (!matched) {
             auto vit = g_vocab.find(c);
-            ids.push_back(vit != g_vocab.end() ? vit->second : g_unk_id);
+            // 与训练侧 PrunedVocabTokenizer 一致：OOV 字符直接跳过，不写入 [UNK]
+            if (vit != g_vocab.end()) ids.push_back(vit->second);
             i++;
         }
     }
