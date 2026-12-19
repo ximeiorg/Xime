@@ -81,6 +81,9 @@ fun LayoutDisplaySettingsContent(
     var candidateTextSize by remember {
         mutableFloatStateOf(SettingsPreferences.getCandidateTextSize(context).toFloat())
     }
+    var candidateSpacing by remember {
+        mutableFloatStateOf(SettingsPreferences.getCandidateSpacing(context).toFloat())
+    }
     var pageSize by remember { mutableFloatStateOf(pageSizePref.toFloat()) }
     var showComments by remember {
         mutableStateOf(SettingsPreferences.showCandidateComments(context))
@@ -254,6 +257,36 @@ fun LayoutDisplaySettingsContent(
                             },
                             valueRange = 12f..22f,
                             steps = 9,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                )
+            }
+
+            item {
+                SettingCard(
+                    title = tr(R.string.s_houxuanzijiangge),
+                    value = "${candidateSpacing.roundToInt()}dp",
+                    content = {
+                        CandidateLinePreview(
+                            candidateTextSize = candidateTextSize.roundToInt(),
+                            candidateCount = 4,
+                            showComments = showComments,
+                            candidateSpacing = candidateSpacing.roundToInt(),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        XimeSlider(
+                            value = candidateSpacing,
+                            onValueChange = { candidateSpacing = it },
+                            onValueChangeFinished = {
+                                SettingsPreferences.setCandidateSpacing(
+                                    context, candidateSpacing.roundToInt()
+                                )
+                            },
+                            valueRange = SettingsPreferences.CANDIDATE_SPACING_RANGE.first.toFloat()..
+                                    SettingsPreferences.CANDIDATE_SPACING_RANGE.last.toFloat(),
+                            steps = SettingsPreferences.CANDIDATE_SPACING_RANGE.last -
+                                    SettingsPreferences.CANDIDATE_SPACING_RANGE.first - 1,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

@@ -139,6 +139,7 @@ object SettingsPreferences {
     private const val KEY_INPUT_TEXT_LOCATION = "input_text_location"
     private const val KEY_PAGE_SIZE = "page_size"
     private const val KEY_CANDIDATE_TEXT_SIZE = "candidate_text_size"
+    private const val KEY_CANDIDATE_SPACING = "candidate_spacing"
     const val KEY_QWERTY_LETTER_SIZE_LEVEL = "qwerty_letter_size_level"
     const val INPUT_TEXT_INPUT_BOX = "input_box"
     const val INPUT_TEXT_CANDIDATE_BAR = "candidate_bar"
@@ -854,6 +855,22 @@ object SettingsPreferences {
 
     fun setCandidateTextSize(context: Context, size: Int) {
         getPrefs(context).edit().putInt(KEY_CANDIDATE_TEXT_SIZE, size).apply()
+    }
+
+    /** 候选字间隔默认值（dp）：与旧版固定间距一致，升级用户无感知。 */
+    const val DEFAULT_CANDIDATE_SPACING = 4
+
+    /** 候选字间隔取值范围（dp）：拉大候选间的点击空档，减少误选相邻候选。 */
+    val CANDIDATE_SPACING_RANGE = 4..20
+
+    fun getCandidateSpacing(context: Context): Int =
+        getPrefs(context).getInt(KEY_CANDIDATE_SPACING, DEFAULT_CANDIDATE_SPACING)
+            .coerceIn(CANDIDATE_SPACING_RANGE)
+
+    fun setCandidateSpacing(context: Context, spacing: Int) {
+        getPrefs(context).edit()
+            .putInt(KEY_CANDIDATE_SPACING, spacing.coerceIn(CANDIDATE_SPACING_RANGE))
+            .apply()
     }
 
     const val KEY_CLIPBOARD_SYNC_ENABLED = "clipboard_sync_enabled"

@@ -163,13 +163,14 @@ fun CandidateBar(
     val inputTextLocation = SettingsPreferences.getInputTextLocation(context)
     val showInputBoxStyle = inputTextLocation == SettingsPreferences.INPUT_TEXT_INPUT_BOX
     val candidateTextSize = SettingsPreferences.getCandidateTextSize(context)
+    val candidateSpacing = SettingsPreferences.getCandidateSpacing(context)
     val candidateFontFamily = AppFonts.candidateFontFamily
     val commentFontFamily = AppFonts.commentFontFamily
 
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val itemPaddingPx = with(density) { 8.dp.toPx() }
-    val spacingPx = with(density) { 4.dp.toPx() }
+    val spacingPx = with(density) { candidateSpacing.dp.toPx() }
 
     val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val rowPaddingPx = with(density) { 16.dp.toPx() }
@@ -444,7 +445,7 @@ fun CandidateBar(
             LazyRow(
                 modifier = if (state is CandidateBarState.Idle) Modifier else Modifier.weight(1f),
                 state = candidateListState,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(candidateSpacing.dp),
                 // 图片候选芯片比文字候选高：居中对齐，避免同排文字候选被顶到上沿
                 verticalAlignment = Alignment.CenterVertically,
             ) {
