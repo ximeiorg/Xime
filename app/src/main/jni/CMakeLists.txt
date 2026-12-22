@@ -29,6 +29,12 @@ if(ANDROID_NDK)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffile-prefix-map=${ANDROID_NDK}=")
 endif()
 
+# lld 默认会生成 .note.gnu.build-id，其哈希基于链接时（未 strip 前）的产物，
+# 而 MNN 侧的调试信息仍带构建机绝对路径，导致 libmnn_jni.so / libasr_jni.so
+# 在 strip 后只剩 build-id 这 20 字节不同，F-Droid 二进制比对会失败。
+# 统一关闭 build-id，保证各构建环境产物字节一致。
+add_link_options("-Wl,--build-id=none")
+
 # Debug 构建也启用优化，解决大词典查询性能问题
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -g")
