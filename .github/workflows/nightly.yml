@@ -127,7 +127,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Set up Rust (P2P JNI)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Build P2P native libs
         run: bash scripts/build-p2p-android.sh

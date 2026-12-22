@@ -78,7 +78,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Set up Rust (xime-plugin CLI)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Cache cargo
         uses: actions/cache@v6

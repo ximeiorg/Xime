@@ -159,15 +159,25 @@ build_abi() {
   echo "==> $abi（$target）"
   rustup target add "$target" >/dev/null 2>&1 || true
 
+  # 可复现构建：cargo 依赖源码路径（$CARGO_HOME/registry/src/...）和 rustc
+  # sysroot（$RUSTUP_HOME/toolchains/...）里的标准库路径都会通过 panic
+  # location / file!() 嵌进 .so，不同构建机用户名、工具链目录名不同就会
+  # 导致产物字节不一致。全部映射成固定前缀，保证 GitHub Actions 与
+  # F-Droid 构建机产出相同的 libxime_p2p_jni.so。
+  local cargo_home sysroot
+  cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+  sysroot="$(rustc --print sysroot)"
+
   env \
     "CARGO_TARGET_${target_upper}_LINKER=$cc" \
     "CC_${target_cc}=$cc" \
     "AR_${target_cc}=$BIN/llvm-ar" \
     "RANLIB_${target_cc}=$BIN/llvm-ranlib" \
-    "RUSTFLAGS=--remap-path-prefix=$SRC= --remap-path-prefix=$WORK= -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 -C strip=symbols" \
+    "RUSTFLAGS=--remap-path-prefix=$SRC= --remap-path-prefix=$WORK= --remap-path-prefix=$cargo_home/registry/src=/cargo/registry/src --remap-path-prefix=$sysroot=/rustc-sysroot -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 -C strip=symbols" \
     cargo build -p xime-p2p-jni \
       --target "$target" \
       --release \
+      --locked \
       --manifest-path "$WORK/Cargo.toml" \
       --target-dir "$TARGET_DIR"
 

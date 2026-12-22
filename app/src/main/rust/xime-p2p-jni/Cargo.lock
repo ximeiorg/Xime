@@ -1279,6 +1279,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "snow",
+ "socket2",
  "spake2",
  "subtle",
  "tempfile",
