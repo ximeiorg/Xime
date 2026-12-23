@@ -64,10 +64,12 @@ object ImportManager {
         ".schema.yaml", ".dict.yaml", ".yaml", ".yml",
         ".gram",
         ".zip", ".tar.gz", ".tgz",
+        ".xly",
         ".xipk",
         ".scel", ".bdict", ".bin", ".dict", ".txt",
         ".jpg", ".jpeg", ".png",
         ".ttf", ".otf", ".woff", ".woff2",
+        ".ogg", ".wav", ".mp3",
     )
 
     /** 从 URI 导入（文件选择器、分享等）。按文件名自动路由。 */

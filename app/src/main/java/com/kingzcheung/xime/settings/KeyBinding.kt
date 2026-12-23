@@ -64,6 +64,7 @@ internal val KEY_COLOR_TOKENS: Set<String> = setOf(
  * @param backgroundDark 暗色模式下的该键背景色；null = 沿用 [background]
  * @param textColor 该键文字/图标颜色；null = 不指定，按背景亮度自动选择
  * @param textColorDark 暗色模式下的该键文字/图标颜色；null = 沿用 [textColor]
+ * @param sound 该键按下时的音效：内置名 / `none` / 相对 rime/ 的文件路径；null = 沿用旧的内置兜底
  */
 class KeyBinding(
     val tap: KeyAction? = null,
@@ -79,22 +80,24 @@ class KeyBinding(
     val backgroundDark: KeyColor? = null,
     val textColor: KeyColor? = null,
     val textColorDark: KeyColor? = null,
+    val sound: String? = null,
 )
 
-/** 只写了外观字段（corner_radius / background / background_dark / text_color / text_color_dark）的覆盖。 */
+/** 只写了外观/声音字段（corner_radius / background / text_color / sound 等）的覆盖。 */
 internal fun KeyBinding.isStyleOnlyOverride(): Boolean =
     tap == null && doubleTap == null && longPress == null &&
         swipeUp == null && swipeDown == null && swipeLeft == null && swipeRight == null &&
         width == null &&
         (cornerRadius != null || background != null || backgroundDark != null ||
-            textColor != null || textColorDark != null)
+            textColor != null || textColorDark != null || sound != null)
 
 /**
  * 合并按键配置：
- * - 只写外观字段时，保留基础键的 tap/长按/滑动/宽度，仅覆盖外观；
+ * - 只写外观/声音字段时，保留基础键的 tap/长按/滑动/宽度，仅覆盖外观与声音；
  * - 写了任一行为字段时，沿用原有「键级整体替换」规则。
  *
- * 这样彩色键盘示例只写 background/corner_radius 也不会把上滑数字、长按候选等弄丢。
+ * 这样彩色键盘示例只写 background/corner_radius，或用户只写 sound，都不会把
+ * 上滑数字、长按候选等弄丢。
  */
 internal fun mergeKeyBinding(base: KeyBinding?, override: KeyBinding): KeyBinding {
     if (base == null || !override.isStyleOnlyOverride()) return override
@@ -112,6 +115,7 @@ internal fun mergeKeyBinding(base: KeyBinding?, override: KeyBinding): KeyBindin
         backgroundDark = override.backgroundDark ?: base.backgroundDark,
         textColor = override.textColor ?: base.textColor,
         textColorDark = override.textColorDark ?: base.textColorDark,
+        sound = override.sound ?: base.sound,
     )
 }
 

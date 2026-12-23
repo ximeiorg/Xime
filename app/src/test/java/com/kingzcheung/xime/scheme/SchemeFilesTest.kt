@@ -26,6 +26,8 @@ class SchemeFilesTest {
         // 目录本身的判定（搬运整天目录时按相对路径传入）
         assertTrue(SchemeFiles.isUserData("themes"))
         assertTrue(SchemeFiles.isUserData("fonts"))
+        assertTrue(SchemeFiles.isUserData("sounds/piano/c4.ogg"))
+        assertTrue(SchemeFiles.isUserData("sounds"))
     }
 
     @Test
