@@ -268,6 +268,7 @@ internal fun parseKeyBinding(
     var backgroundDark: KeyColor? = null
     var textColor: KeyColor? = null
     var textColorDark: KeyColor? = null
+    var sound: String? = null
     for ((kNode, vNode) in map.entries) {
         val name = (kNode as? com.charleskorn.kaml.YamlScalar)?.content ?: continue
         val scalar = (vNode as? com.charleskorn.kaml.YamlScalar)?.content
@@ -286,10 +287,11 @@ internal fun parseKeyBinding(
             "background_dark" -> backgroundDark = scalar?.let(::parseKeyColor)
             "text_color" -> textColor = scalar?.let(::parseKeyColor)
             "text_color_dark" -> textColorDark = scalar?.let(::parseKeyColor)
+            "sound" -> sound = scalar?.trim()?.takeIf { it.isNotEmpty() }
         }
     }
     return KeyBinding(tap, doubleTap, longPress, swipeUp, swipeDown, swipeLeft, swipeRight, width,
-        cornerRadius, background, backgroundDark, textColor, textColorDark)
+        cornerRadius, background, backgroundDark, textColor, textColorDark, sound)
 }
 
 /**
@@ -1019,6 +1021,27 @@ object KeysConfigHelper {
     private var _t9GestureConfigsBySection: Map<String, Map<String, KeyBinding>> = emptyMap()
     private var _strokeLayoutsBySection: Map<String, KeyboardStrokeConfig> = emptyMap()
     private var _strokeGestureConfigsBySection: Map<String, Map<String, KeyBinding>> = emptyMap()
+
+    /** 当前配置里所有按键引用的 sound 值（内置名 / none / 文件路径），供 FeedbackManager 预加载。 */
+    @Volatile
+    private var _soundRefs: Set<String> = emptySet()
+
+    fun getSoundRefs(): Set<String> = _soundRefs
+
+    private fun collectSoundRefs(): Set<String> {
+        val refs = mutableSetOf<String>()
+        fun add(map: Map<String, KeyBinding>) {
+            for (binding in map.values) binding.sound?.let { refs.add(it) }
+        }
+        add(_keyGestureConfigZhBase)
+        add(_keyGestureConfigEn.value)
+        _mergedGestureConfigs.values.forEach { add(it) }
+        _t9GestureConfigsBySection.values.forEach { add(it) }
+        _strokeGestureConfigsBySection.values.forEach { add(it) }
+        _panelGestureConfigs.values.forEach { add(it) }
+        add(_handwritingGestureConfigs)
+        return refs
+    }
     private var _activeT9Section: String? = null
     private var _activeStrokeSection: String? = null
 
@@ -1314,6 +1337,7 @@ object KeysConfigHelper {
             // 重新应用当前方案对应的合并键布局（上面重置了基线缓存）
             _activeMergedSection = null
             setActiveKeyboardSchema(_activeSchemaId)
+            _soundRefs = collectSoundRefs()
             // 校验配置版本兼容性
             val merged = try { loadMergedConfig(context) } catch (_: YamlException) { null }
             val constraint = merged?.metadata?.appVersion?.takeIf { it.isNotBlank() }

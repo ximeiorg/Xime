@@ -107,7 +107,7 @@ internal object SchemeArchive {
     }
 
     /**
-     * 把包内的用户数据层（xime.custom.yaml / themes / fonts / custom_phrase）解到
+     * 把包内的用户数据层（xime.custom.yaml / themes / fonts / sounds / custom_phrase）解到
      * [targetDir]（通常是 `market/<pkg>/overlay`）。安装流程会先恢复旧用户数据，
      * 再通过 overlay 覆盖，从而既保留旧主题/字体，又让新包自带的布局生效。
      *
@@ -135,7 +135,7 @@ internal object SchemeArchive {
      * 不属于包内容的条目：
      * - app 自有配置（`xime.yaml`）与旧版归属表（`.registry` / `.manifests` / `.package-presets`）；
      * - librime 运行时（`installation.yaml` / `user.yaml` / `sync/` / `*.userdb*`）；
-     * - 用户数据白名单（`xime.custom.yaml` / `themes/` / `fonts/` / `custom_phrase*.txt`）。
+     * - 用户数据白名单（`xime.custom.yaml` / `themes/` / `fonts/` / `sounds/` / `custom_phrase*.txt`）。
      */
     internal fun isSkippedEntry(path: String): Boolean {
         val p = path.replace('\\', '/').trimStart('/')

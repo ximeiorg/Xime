@@ -99,4 +99,23 @@ class SchemaManagerImportTest {
         assertEquals(ImportKind.CONFIG, SchemaManager.configKind("custom_phrase.txt"))
         assertEquals(ImportKind.FILE, SchemaManager.configKind("english_trie.bin"))
     }
+
+    @Test
+    fun `sound import recognizes only audio extensions`() {
+        assertTrue(SchemaManager.isSound("click.ogg"))
+        assertTrue(SchemaManager.isSound("click.WAV"))
+        assertTrue(SchemaManager.isSound("click.mp3"))
+        assertFalse(SchemaManager.isSound("click.flac"))
+        assertFalse(SchemaManager.isSound("click.txt"))
+        assertFalse(SchemaManager.isSound("ogg"))
+    }
+
+    @Test
+    fun `layout package uses dedicated xly extension`() {
+        assertTrue(SchemaManager.isLayoutPackage("piano.xly"))
+        assertTrue(SchemaManager.isLayoutPackage("PIANO.XLY"))
+        assertFalse(SchemaManager.isLayoutPackage("piano.zip"))
+        assertFalse(SchemaManager.isLayoutPackage("piano.tar.gz"))
+        assertEquals("piano.xly", SchemaManager.sanitizeDisplayName("piano.xly.txt"))
+    }
 }

@@ -6,9 +6,9 @@ import { Prec } from '@codemirror/state'
 import logo from './assets/logo.png'
 
 // 模式由服务端 /config 下发（词库页 = lexicon），手动输入地址也能正确切换。
-const ACCEPT_ALL = '.yaml,.zip,.tar.gz,.tgz,.gram,.jpg,.jpeg,.png,.xipk,.ttf,.otf,.woff,.woff2,.scel,.bdict,.bin,.dict,.txt'
+const ACCEPT_ALL = '.yaml,.xly,.zip,.tar.gz,.tgz,.gram,.jpg,.jpeg,.png,.xipk,.ttf,.otf,.woff,.woff2,.scel,.bdict,.bin,.dict,.txt'
 const ACCEPT_LEXICON = '.scel,.bdict,.bin,.dict,.txt'
-const SUPPORTED_ALL = /\.(yaml|zip|tar\.gz|tgz|gram|jpe?g|png|xipk|ttf|otf|woff2?|scel|bdict|bin|dict|txt)$/i
+const SUPPORTED_ALL = /\.(yaml|xly|zip|tar\.gz|tgz|gram|jpe?g|png|xipk|ttf|otf|woff2?|scel|bdict|bin|dict|txt)$/i
 const SUPPORTED_LEXICON = /\.(scel|bdict|bin|dict|txt)$/i
 
 /** 可在浏览器里编辑的文本类型；与 Android 端 WirelessTextFilePolicy 保持一致。 */
@@ -73,6 +73,7 @@ function typeIcon(name, isDir) {
   if (lower.endsWith('.schema.yaml')) return '⚙️'
   if (lower.endsWith('.dict.yaml') || lower.endsWith('.yaml')) return '📘'
   if (lower.endsWith('.gram')) return '📖'
+  if (lower.endsWith('.xly')) return '🎨'
   if (lower.endsWith('.zip')) return '📦'
   if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) return '🗜️'
   if (lower.endsWith('.txt') || lower.endsWith('.md')) return '📝'
@@ -88,6 +89,7 @@ function typeBadge(name, isDir) {
   if (lower.endsWith('.schema.yaml')) return '方案'
   if (lower.endsWith('.dict.yaml')) return '词典'
   if (lower.endsWith('.gram')) return '语法模型'
+  if (lower.endsWith('.xly')) return '布局'
   if (lower.endsWith('.zip')) return 'ZIP'
   if (lower.endsWith('.xipk')) return '插件'
   if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) return '归档'
@@ -364,7 +366,7 @@ export default function App() {
         >
           <div className="mb-2 text-3xl text-gray-400 md:mb-3 md:text-4xl">📄</div>
           <div className="text-sm text-gray-400">拖拽文件到此处</div>
-          <div className="mt-2 text-xs text-gray-300">          {lexiconOnly ? '支持词库：.scel / .bdict / .bin / .dict / .txt' : '支持方案(.yaml/.zip/.tar.gz) / 词库(.scel/.bdict/.bin/.dict/.txt) / 语法模型(.gram) / 插件(.xipk) / 图片(.jpg/.png) / 字体(.ttf/.otf)'}</div>
+          <div className="mt-2 text-xs text-gray-300">          {lexiconOnly ? '支持词库：.scel / .bdict / .bin / .dict / .txt' : '支持方案(.yaml/.zip/.tar.gz) / 布局(.xly) / 词库(.scel/.bdict/.bin/.dict/.txt) / 语法模型(.gram) / 插件(.xipk) / 图片(.jpg/.png) / 字体(.ttf/.otf)'}</div>
         </div>
 
         <input
@@ -411,6 +413,7 @@ export default function App() {
           <div className="mt-4 hidden rounded-lg bg-gray-100 p-2.5 text-left text-xs leading-relaxed text-gray-400 md:block">
             <div>💡 上传文件会自动分类放置：</div>
             <div>· 方案压缩包(.zip/.tar.gz) → market 目录（到「方案管理」安装）</div>
+            <div>· 布局包(.xly) → 直接应用到 rime 目录</div>
             <div>· 词库(.scel/.bdict/.bin/.dict/.txt) → 导入词库（未选方案时先在手机上挂载）</div>
             <div>· 配置文件(.yaml) → rime 目录（部署后生效）</div>
             <div>· 语法模型(.gram) → rime 目录（部署后生效）</div>

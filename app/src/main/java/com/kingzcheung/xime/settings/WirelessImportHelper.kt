@@ -414,9 +414,10 @@ class WirelessImportHelper(
     /** 按落点类型给出上传后的下一步提示；词库自己有更具体的文案。 */
     private fun kindHint(kind: ImportKind?): String? = when (kind) {
         ImportKind.SCHEME_PACKAGE -> tr(R.string.s_daoru_fanganbao_tishi)
+        ImportKind.LAYOUT_PACKAGE -> tr(R.string.s_buju_daoruchenggong)
         ImportKind.CONFIG -> tr(R.string.s_daoru_peizhi_tishi)
         ImportKind.GRAMMAR -> tr(R.string.s_daoru_yufa_moxing_tishi)
-        ImportKind.FONT, ImportKind.IMAGE -> tr(R.string.s_daoru_ziyuan_tishi)
+        ImportKind.FONT, ImportKind.IMAGE, ImportKind.SOUND -> tr(R.string.s_daoru_ziyuan_tishi)
         else -> null
     }
 

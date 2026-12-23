@@ -476,6 +476,11 @@ color_schemes:
 #     value:  上屏时的输出文本（不指定则用 label）
 #   - 键级可选 width：列宽比例（数字）。字母键默认等宽（1），功能键有内置默认；
 #     设置后仅改变该键宽度占比，不显示为文字。
+#   - 键级可选 sound：按下该键时的音效。取值：内置名 standard / delete / space / enter、
+#     none（静音）、或相对 rime/ 的文件路径（如 sounds/click.ogg，推荐 OGG/WAV，放 rime/sounds/）。
+#     不写时沿用旧兜底（delete/enter/space 各自内置音，其余 standard）。
+#     为避免内存/加载压力，单个文件 ≤ 256KB、时长 ≤ 2 秒，最多 48 个文件且总计 ≤ 2MB；
+#     超限/缺失/损坏的条目会回退到旧内置兜底并只记一次日志。
 #
 # long_press 示例（弹出多个选项供滑动选择）：
 #   long_press: { display: "bubble", values: [ { label: "大写", action: "commit", value: "A" }, { label: "Ä", action: "commit", value: "ä" } ] }

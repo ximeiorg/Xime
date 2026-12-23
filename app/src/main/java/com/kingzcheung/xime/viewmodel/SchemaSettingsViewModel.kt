@@ -201,6 +201,10 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
         viewModelScope.launch {
             when (val result = ImportManager.import(context, uri)) {
                 is ImportManager.ImportResult.Content -> {
+                    if (result.success && result.kind == com.kingzcheung.xime.settings.ImportKind.LAYOUT_PACKAGE) {
+                        withContext(Dispatchers.IO) { KeysConfigHelper.loadConfig(context) }
+                        KeyboardThemes.reload(context)
+                    }
                     refresh()
                     _importCompleted.tryEmit(Unit)
                     showToast(

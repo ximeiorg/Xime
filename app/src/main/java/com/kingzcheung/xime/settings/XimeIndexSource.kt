@@ -315,7 +315,7 @@ object XimeIndexSource {
 
     /**
      * 下载并应用一个布局：下载 zip → sha256 强校验 → 解压到 rime 用户目录
-     * （根级 xime.custom.yaml / themes/ / fonts/，防 zip-slip）。
+     * （根级 xime.custom.yaml / themes/ / fonts/ / sounds/，防 zip-slip）。
      * 返回本次释放的相对文件清单；调用方负责重载配置并记录状态。
      */
     suspend fun installLayout(
@@ -408,7 +408,7 @@ object XimeIndexSource {
     }
 
     /**
-     * 恢复默认：删除清单内的文件（themes/fonts/自定义配置），并兜底移除 xime.custom.yaml。
+     * 恢复默认：删除清单内的文件（themes/fonts/sounds/自定义配置），并兜底移除 xime.custom.yaml。
      * 路径越界一律跳过，避免误删 rime 目录之外的文件。
      */
     suspend fun resetLayout(context: Context, files: List<String>): Boolean =
@@ -468,7 +468,11 @@ object XimeIndexSource {
         DownloadOutcome(false, tr(R.string.s_xiazaishibai_4, e.message))
     }
 
-    /** 解压布局包到 rime 用户目录：仅接受根级 xime.custom.yaml 与 themes/、fonts/ 下文件。 */
+    /** 布局包（.xly，zip 容器）导入入口：复用布局市场同一套解压/白名单/防穿越逻辑。 */
+    internal fun importLayoutZip(context: Context, zipFile: File): List<String>? =
+        extractLayoutZip(context, zipFile)
+
+    /** 解压布局包到 rime 用户目录：仅接受根级 xime.custom.yaml 与 themes/、fonts/、sounds/ 下文件。 */
     private fun extractLayoutZip(context: Context, zipFile: File): List<String>? {
         val rimeDir = File(context.filesDir, "rime")
         if (!rimeDir.exists()) rimeDir.mkdirs()
@@ -483,7 +487,8 @@ object XimeIndexSource {
                 if (!entry.isDirectory && !isAppleDoubleName(name)) {
                     val rel = name.removePrefix("./").trimStart('/')
                     val allowed = rel == "xime.custom.yaml" ||
-                        rel.startsWith("themes/") || rel.startsWith("fonts/")
+                        rel.startsWith("themes/") || rel.startsWith("fonts/") ||
+                        rel.startsWith("sounds/")
                     if (allowed) {
                         val target = File(rimeDir, rel).canonicalFile
                         if (target.path.startsWith(rimeCanonical.path + File.separator)) {

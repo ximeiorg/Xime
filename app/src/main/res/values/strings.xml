@@ -524,6 +524,14 @@
     <string name="s_daoru_fanganbao_tishi">方案包已下载，请到「方案管理」安装</string>
     <string name="s_daoru_peizhi_tishi">已保存到 rime 目录，部署后生效</string>
     <string name="s_daoru_ziyuan_tishi">已导入到本地资源</string>
+    <string name="s_yinxiao_daoruchenggong">音效已导入到 rime/sounds/%1$s，可在按键配置中用 sound: sounds/%1$s 引用</string>
+    <string name="s_yinxiao_geshibuzhichi">只支持 OGG / WAV / MP3 音效文件</string>
+    <string name="s_yinxiao_wenjianguoda">音效文件超过 256KB，未导入</string>
+    <string name="s_yinxiao_shichangguoda">音效时长超过 2 秒，未导入</string>
+    <string name="s_yinxiao_wufajiexi">音效文件无法解析，未导入</string>
+    <string name="s_yinxiao_chaoguo_shangxian">音效数量或总大小超过限制（最多 48 个、总计 2MB）</string>
+    <string name="s_buju_daoruchenggong">布局已导入，重新部署后生效</string>
+    <string name="s_buju_daorushibai">布局包无效或无法解析</string>
     <string name="s_daoru_yufa_moxing_tishi">语法模型已导入，请回手机点「部署」</string>
     <string name="s_daoruciku_tiaoshu">%1$s 条</string>
     <string name="s_daoruciku_guazai">挂到：%1$s</string>
