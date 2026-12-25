@@ -272,6 +272,7 @@ internal fun parseKeyBinding(
     var textColor: KeyColor? = null
     var textColorDark: KeyColor? = null
     var sound: String? = null
+    var icon: String? = null
     for ((kNode, vNode) in map.entries) {
         val name = (kNode as? com.charleskorn.kaml.YamlScalar)?.content ?: continue
         val scalar = (vNode as? com.charleskorn.kaml.YamlScalar)?.content
@@ -291,10 +292,11 @@ internal fun parseKeyBinding(
             "text_color" -> textColor = scalar?.let(::parseKeyColor)
             "text_color_dark" -> textColorDark = scalar?.let(::parseKeyColor)
             "sound" -> sound = scalar?.trim()?.takeIf { it.isNotEmpty() }
+            "icon" -> icon = scalar?.trim()?.takeIf { it.isNotEmpty() }
         }
     }
     return KeyBinding(tap, doubleTap, longPress, swipeUp, swipeDown, swipeLeft, swipeRight, width,
-        cornerRadius, background, backgroundDark, textColor, textColorDark, sound)
+        cornerRadius, background, backgroundDark, textColor, textColorDark, sound, icon)
 }
 
 /**
@@ -785,12 +787,52 @@ data class StyleConfig(
     val commentFont: String? = null,
 )
 
+/**
+ * 候选栏自定义图标配置（xime.custom.yaml 顶层 `candidate_bar_icons`）。
+ *
+ * - `logo` / `logo_dark`：左侧 logo 图片，高度固定、宽度按比例且不超过 2.5 倍高；
+ * - `logo_background`：自定义 logo 是否套圆形按钮底（默认不套）；
+ * - `toolbar_icons` / `toolbar_icons_dark`：按工具栏 id 覆盖图标；
+ * - `toolbar_icon_tint`：外部工具栏图标是否用主题色着色（默认按原图显示）。
+ *
+ * 资源路径规则与主题背景图一致，相对于 `rime/`（或 `/themes/...`、`rime/...`）。
+ */
+@Serializable
+data class CandidateBarIconsConfig(
+    @SerialName("logo")
+    val logo: String? = null,
+    @SerialName("logo_dark")
+    val logoDark: String? = null,
+    @SerialName("logo_background")
+    val logoBackground: Boolean? = null,
+    @SerialName("toolbar_icon_tint")
+    val toolbarIconTint: Boolean? = null,
+    @SerialName("toolbar_icons")
+    val toolbarIcons: Map<String, String>? = null,
+    @SerialName("toolbar_icons_dark")
+    val toolbarIconsDark: Map<String, String>? = null,
+) {
+    fun logoFor(isDark: Boolean): String? {
+        if (isDark) return logoDark?.takeIf { it.isNotBlank() } ?: logo?.takeIf { it.isNotBlank() }
+        return logo?.takeIf { it.isNotBlank() }
+    }
+
+    fun toolbarIconFor(id: String, isDark: Boolean): String? {
+        if (isDark) {
+            toolbarIconsDark?.get(id)?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return toolbarIcons?.get(id)?.takeIf { it.isNotBlank() }
+    }
+}
+
 @Serializable
 data class XimeConfig(
     @SerialName("xime_index")
     val ximeIndex: XimeIndexConfig? = null,
     @SerialName("color_schemes")
     val colorSchemes: Map<String, ColorSchemeEntry>? = null,
+    @SerialName("candidate_bar_icons")
+    val candidateBarIcons: CandidateBarIconsConfig? = null,
     @SerialName("style")
     val style: StyleConfig? = null,
     @SerialName("metadata")
@@ -2420,10 +2462,42 @@ object KeysConfigHelper {
             // 合并而非替换：custom 覆盖同名字题，其余保留内置主题，
             // 这样用户只需在 xime.custom.yaml 中添加自定义背景主题而不会丢失内置主题。
             colorSchemes = mergeColorSchemes(default.colorSchemes, custom.colorSchemes),
+            candidateBarIcons = mergeCandidateBarIcons(default.candidateBarIcons, custom.candidateBarIcons),
             style = mergeStyle(default.style, custom.style),
             metadata = mergeMetadata(default.metadata, custom.metadata),
         )
     }
+
+    /** candidate_bar_icons 字段级合并：logo 等标量 custom 覆盖，图标映射按 id 合并。 */
+    private fun mergeCandidateBarIcons(
+        default: CandidateBarIconsConfig?,
+        custom: CandidateBarIconsConfig?,
+    ): CandidateBarIconsConfig? {
+        if (custom == null) return default
+        if (default == null) return custom
+        return CandidateBarIconsConfig(
+            logo = custom.logo ?: default.logo,
+            logoDark = custom.logoDark ?: default.logoDark,
+            logoBackground = custom.logoBackground ?: default.logoBackground,
+            toolbarIconTint = custom.toolbarIconTint ?: default.toolbarIconTint,
+            toolbarIcons = mergeIconMap(default.toolbarIcons, custom.toolbarIcons),
+            toolbarIconsDark = mergeIconMap(default.toolbarIconsDark, custom.toolbarIconsDark),
+        )
+    }
+
+    private fun mergeIconMap(
+        default: Map<String, String>?,
+        custom: Map<String, String>?,
+    ): Map<String, String>? =
+        if (custom == null) default
+        else if (default == null) custom
+        else (default + custom).takeIf { it.isNotEmpty() }
+
+    /** 仅供单元测试验证 candidate_bar_icons 合并逻辑。 */
+    internal fun mergeCandidateBarIconsForTest(
+        default: CandidateBarIconsConfig?,
+        custom: CandidateBarIconsConfig?,
+    ): CandidateBarIconsConfig? = mergeCandidateBarIcons(default, custom)
 
     /** xime_index 逐字段合并：custom 只覆盖显式写出的 base_urls（列表整段替换，`[]` 视为未配置）。 */
     private fun mergeXimeIndex(default: XimeIndexConfig?, custom: XimeIndexConfig?): XimeIndexConfig? {
@@ -2606,6 +2680,10 @@ object KeysConfigHelper {
         val merged = loadMergedConfig(context)
         return merged.style?.darkMode ?: 2
     }
+
+    /** 候选栏自定义图标配置（xime.yaml 与 xime.custom.yaml 合并）。 */
+    fun loadCandidateBarIconsConfig(context: Context): CandidateBarIconsConfig =
+        loadMergedConfig(context).candidateBarIcons ?: CandidateBarIconsConfig()
 
     // ── 新公开 API ──
 

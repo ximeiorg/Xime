@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -141,6 +140,7 @@ fun CandidateBar(
     // 不再叠加手机横屏专用的 50dp 缩进
     val horizontalPadding = 8.dp
     val context = LocalContext.current
+    val candidateBarIcons = rememberCandidateBarIconsConfig()
 
     // 圆形图标按钮底色（logo / 返回 / 收起）：深色下与按键同材质——按键就是半透明白叠在
     // 键盘背景上；若仍用 surface 与 primary 混色，surface 在深色下只有 6% 亮度，混出的圆底
@@ -385,21 +385,12 @@ fun CandidateBar(
                                 )
                             }
                         } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(IconButtonSize)
-                                    .clip(CircleShape)
-                                    .background(iconButtonContainer)
-                                    .clickable { callbacks.onLogoClick?.invoke() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = if (visuals.isDarkTheme) R.drawable.logo_dark else R.drawable.logo),
-                                    contentDescription = tr(R.string.s_xima_logo),
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(IconButtonGlyphSize)
-                                )
-                            }
+                            CandidateBarLogo(
+                                config = candidateBarIcons,
+                                isDarkTheme = visuals.isDarkTheme,
+                                containerColor = iconButtonContainer,
+                                onClick = { callbacks.onLogoClick?.invoke() },
+                            )
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                     }
@@ -548,6 +539,7 @@ fun CandidateBar(
                                 toolbarActions.forEach { action ->
                                     val interactionSource = remember { MutableInteractionSource() }
                                     val isPressed by interactionSource.collectIsPressedAsState()
+                                    val actionTint = if (isPressed) iconButtonTint.copy(alpha = 0.6f) else iconButtonTint
                                     Box(
                                         modifier = Modifier
                                             .padding(horizontal = 5.dp)
@@ -563,8 +555,15 @@ fun CandidateBar(
                                     ) {
                                         ToolbarButtonIcon(
                                             item = action.item,
-                                            tint = if (isPressed) iconButtonTint.copy(alpha = 0.6f) else iconButtonTint,
+                                            tint = actionTint,
                                             modifier = Modifier.size(IconButtonGlyphSize),
+                                            overrideIconSrc = candidateBarIcons.toolbarIconFor(
+                                                action.item.id,
+                                                visuals.isDarkTheme,
+                                            ),
+                                            overrideIconTint = actionTint.takeIf {
+                                                candidateBarIcons.toolbarIconTint == true
+                                            },
                                         )
                                     }
                                 }
@@ -588,11 +587,20 @@ fun CandidateBar(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
+                            val hideTint = if (isHideKeyboardPressed) iconButtonTint.copy(alpha = 0.6f) else iconButtonTint
+                            CandidateBarGlyph(
+                                src = candidateBarIcons.toolbarIconFor("hide_keyboard", visuals.isDarkTheme),
                                 contentDescription = tr(R.string.s_shouqijianpan),
-                                tint = if (isHideKeyboardPressed) iconButtonTint.copy(alpha = 0.6f) else iconButtonTint,
-                                modifier = Modifier.size(IconButtonGlyphSize)
+                                modifier = Modifier.size(IconButtonGlyphSize),
+                                tint = hideTint.takeIf { candidateBarIcons.toolbarIconTint == true },
+                                fallback = {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = tr(R.string.s_shouqijianpan),
+                                        tint = hideTint,
+                                        modifier = Modifier.size(IconButtonGlyphSize)
+                                    )
+                                },
                             )
                         }
                     }

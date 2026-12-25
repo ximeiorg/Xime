@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -764,18 +765,25 @@ private fun T9KeyboardContent(
                         spaceSwipe?.label?.ifEmpty { spaceSwipe?.value } else null,
                 )
             }
-            "earth" -> IconKeyButton(
-                icon = rememberVectorPainter(Icons.Default.Language),
-                onClick = { onKeyPress("ime_switch") },
-                backgroundColor = style.background ?: keyBackgroundColor,
-                iconColor = style.textColor ?: keyTextColor,
-                modifier = modifier,
-                a11yDescription = tr(R.string.s_zhongyingqiehuan),
-                onPress = { onKeyPressDown?.invoke("ime_switch") },
-                shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
-            )
-            "delete" -> SwipeableIconKeyButton(
-                icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
+            "earth" -> {
+                val customIcon = rememberCustomKeyIconPainter(KeysConfigHelper.getT9KeyGesture("earth")?.icon)
+                IconKeyButton(
+                    icon = customIcon ?: rememberVectorPainter(Icons.Default.Language),
+                    iconSize = if (customIcon != null) 22.dp else 20.dp,
+                    onClick = { onKeyPress("ime_switch") },
+                    backgroundColor = style.background ?: keyBackgroundColor,
+                    iconColor = style.textColor ?: keyTextColor,
+                    modifier = modifier,
+                    a11yDescription = tr(R.string.s_zhongyingqiehuan),
+                    onPress = { onKeyPressDown?.invoke("ime_switch") },
+                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                )
+            }
+            "delete" -> {
+                val customIcon = rememberCustomKeyIconPainter(KeysConfigHelper.getT9KeyGesture("delete")?.icon)
+                SwipeableIconKeyButton(
+                icon = customIcon ?: rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
+                iconSize = if (customIcon != null) 22.dp else 20.dp,
                 onClick = { onDelete() },
                 onLongClick = { onDelete() },
                 backgroundColor = style.background ?: specialKeyBackgroundColor,
@@ -799,24 +807,29 @@ private fun T9KeyboardContent(
                 shadowEnabled = shadowEnabled,
                 shadowElevation = shadowElevation,
                 shadowShapeRadius = shadowShapeRadius,
-            )
-            "clear" -> ResetKey(
-                onClick = {
-                    controller.clearAll()
-                    // 重输 = 只清输入态（预编辑/候选/左栏），不动已上屏文本（对标主流输入法 2026-08-11）：
-                    //   · 输入态点重输 → 清除输入态内容
-                    //   · 空闲态点重输 → 无反应（clear_composition 无可清内容）
-                    onKeyPress("clear_composition")
-                },
-                onPress = { onKeyPressDown?.invoke("clear") },
-                backgroundColor = style.background ?: specialKeyBackgroundColor,
-                textColor = style.textColor ?: specialKeyTextColor,
-                modifier = modifier,
-                shadowEnabled = shadowEnabled,
-                shadowElevation = shadowElevation,
-                shadowShapeRadius = shadowShapeRadius,
-                compactMode = compactMode,
-            )
+                )
+            }
+            "clear" -> {
+                val customIcon = rememberCustomKeyIconPainter(KeysConfigHelper.getT9KeyGesture("clear")?.icon)
+                ResetKey(
+                    onClick = {
+                        controller.clearAll()
+                        // 重输 = 只清输入态（预编辑/候选/左栏），不动已上屏文本（对标主流输入法 2026-08-11）：
+                        //   · 输入态点重输 → 清除输入态内容
+                        //   · 空闲态点重输 → 无反应（clear_composition 无可清内容）
+                        onKeyPress("clear_composition")
+                    },
+                    onPress = { onKeyPressDown?.invoke("clear") },
+                    backgroundColor = style.background ?: specialKeyBackgroundColor,
+                    textColor = style.textColor ?: specialKeyTextColor,
+                    modifier = modifier,
+                    shadowEnabled = shadowEnabled,
+                    shadowElevation = shadowElevation,
+                    shadowShapeRadius = shadowShapeRadius,
+                    compactMode = compactMode,
+                    customIcon = customIcon,
+                )
+            }
             "enter" -> KeyButton(
                 text = uiState.enterKeyText,
                 onClick = { onKeyPress("enter") },
@@ -1102,12 +1115,14 @@ private fun ResetKey(
     shadowElevation: Dp = 1.dp,
     shadowShapeRadius: Dp = 8.dp,
     compactMode: Boolean = false,
+    customIcon: Painter? = null,
 ) {
     var isPressed by remember { mutableStateOf(false) }
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnPress by rememberUpdatedState(onPress)
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(shadowShapeRadius)
+    val keyCornerRadius = LocalKeyCornerRadius.current
+    val shape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
     val drawShadow = keyShadowEnabled(shadowEnabled)
     val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
         if (drawShadow) {
@@ -1141,12 +1156,21 @@ private fun ResetKey(
                 }, onTap = { currentOnClick() })
             }, contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Default.Refresh,
-            contentDescription = tr(R.string.s_zhongshu),
-            tint = textColor,
-            modifier = Modifier.size(if (compactMode) 16.dp else 20.dp)
-        )
+        if (customIcon != null) {
+            Icon(
+                painter = customIcon,
+                contentDescription = tr(R.string.s_zhongshu),
+                tint = textColor,
+                modifier = Modifier.size(if (compactMode) 16.dp else 22.dp)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = tr(R.string.s_zhongshu),
+                tint = textColor,
+                modifier = Modifier.size(if (compactMode) 16.dp else 20.dp)
+            )
+        }
 
         if (!compactMode) {
             Text(
@@ -1156,7 +1180,8 @@ private fun ResetKey(
                 fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.offset(y = (-14).dp)
+                modifier = Modifier.offset(y = (-14).dp),
+                fontFamily = AppFonts.keyLabelFontFamily
             )
         }
     }

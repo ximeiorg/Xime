@@ -31,6 +31,19 @@ style:
   # 显示模式：0=浅色, 1=深色, 2=跟随系统（默认）
   dark_mode: 2
 
+# ── 候选栏图标自定义（可选，写在 xime.custom.yaml 顶层；与主题色里的候选栏底色分开）──
+# 资源路径规则与主题背景图一致（相对 rime/ 目录，或 rime/、/ 前缀），支持 PNG / WebP / JPG / SVG，
+# 文件不存在或加载失败自动回退内置图标。旧版本会忽略本段，不影响既有配置。
+# candidate_bar_icons:
+#   logo: "themes/christmas/logo.png"            # 左侧 logo：高 22dp，宽度按比例、最长 2.5 倍高（55dp）
+#   logo_dark: "themes/christmas/logo_dark.png"  # 暗色 logo（可选，不写则复用 logo）
+#   logo_background: false                       # 自定义 logo 是否套圆形按钮底（默认 false）
+#   toolbar_icon_tint: false                     # 外部工具栏图标是否用主题色着色（默认原图显示）
+#   toolbar_icons:                               # 工具栏图标按按钮 id 覆盖（emoji/clipboard/schema/.../hide_keyboard）
+#     emoji: "themes/christmas/icons/emoji.png"
+#   toolbar_icons_dark:                          # 暗色工具栏图标（可选，按 id 覆盖）
+#     emoji: "themes/christmas/icons/emoji_dark.png"
+
 # ── 邻键误触纠错 ──
 # schemas 声明启用纠错的方案（schema_id），未声明的方案不参与纠错（按键/候选零影响）。
 # 语言侧证据（词频/词条）永远用方案自己的词典：五笔查五笔词典、拼音查拼音词典，
@@ -434,7 +447,11 @@ color_schemes:
 #   background_dark: 暗色背景；不写时主题色记号会自动取暗色主题对应色
 #   text_color:      该键文字/图标颜色（固定色或上述主题色记号）；不写时按背景亮度自动取深/浅色
 #   text_color_dark: 暗色文字/图标颜色；不写时沿用 text_color
+#   icon:            该键键面图标（相对 rime/ 的单色 SVG/PNG/WebP 路径，如 themes/pixel/key_icons/shift.svg）；
+#                    仅写 icon 属于外观覆盖，保留该键原有手势；适用于 shift/delete/earth、
+#                    数字面板 back/emoji/delete、常用符号面板 delete、九键 earth/delete/clear 等图标键
 #   例：enter: { corner_radius: 14, background: accent }
+#       shift: { icon: "themes/pixel/key_icons/shift.svg" }
 #   背景改色后键面文字默认按背景亮度自动取深/浅色；显式文字色优先于自动结果。
 #   背景与文字颜色适用于全键盘、数字/常用符号面板、九键、笔画和手写；
 #   corner_radius 支持全键盘、面板与手写，九键/笔画沿用键盘级圆角。

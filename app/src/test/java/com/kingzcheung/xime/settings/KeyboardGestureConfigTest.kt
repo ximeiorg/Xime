@@ -541,6 +541,27 @@ class KeyboardGestureConfigTest {
     }
 
     @Test
+    fun `只写 icon 覆盖时保留默认手势并记录图标路径`() {
+        val default = """
+            keyboard:
+              qwerty:
+                keys:
+                  shift: { tap: { action: toggle_shift }, swipe_up: "1" }
+        """.trimIndent()
+        val custom = """
+            keyboard:
+              qwerty:
+                keys:
+                  shift: { icon: "themes/pixel/key_icons/shift.svg" }
+        """.trimIndent()
+        val (zh, _) = KeysConfigHelper.parseKeyboardGestureTexts(default, custom)!!
+        val shift = zh["shift"]!!
+        assertEquals("themes/pixel/key_icons/shift.svg", shift.icon)
+        assertEquals(GestureAction.TOGGLE_SHIFT, shift.tap!!.action)
+        assertEquals("1", shift.swipeUp!!.value)
+    }
+
+    @Test
     fun `只写文字颜色时保留默认手势`() {
         val default = """
             keyboard:
