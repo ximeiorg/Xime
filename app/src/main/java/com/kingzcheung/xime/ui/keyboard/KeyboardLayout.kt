@@ -1755,7 +1755,7 @@ private fun DummyKeyButton(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(glassFill(backgroundColor))
+            .keyFaceBackground(color = glassFill(backgroundColor))
     )
 }
 
@@ -2059,13 +2059,15 @@ private fun ShiftCapsKeyButton(
             .padding(LocalKeyVisualPadding.current)
             .then(shadowModifier)
             .clip(keyClipShape)
-            .background(
-                glassFill(
+            .keyFaceBackground(
+                color = glassFill(
                     if (isPressed) darkenColor(backgroundColor, 0.1f)
                     else if (shiftMode == ShiftMode.CAPS) darkenColor(backgroundColor, 0.2f)
                     else if (shiftMode == ShiftMode.SINGLE) darkenColor(backgroundColor, 0.1f)
                     else backgroundColor
-                )
+                ),
+                isPressed = isPressed,
+                isHighlighted = shiftMode != ShiftMode.OFF,
             )
             .glassRim(keyClipShape)
             .keySemantics(
@@ -2475,7 +2477,7 @@ private fun SpaceKey(
             .fillMaxHeight()
             .then(shadowModifier)
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(glassFill(keyBackgroundColor))
+            .keyFaceBackground(color = glassFill(keyBackgroundColor))
             .glassRim(RoundedCornerShape(LocalKeyCornerRadius.current))
             .keySemantics(
                 when {

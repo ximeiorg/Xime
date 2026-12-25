@@ -78,4 +78,27 @@ class KeyboardKeyConfigTest {
         val (qwertyX, _) = cfg.spacingFor("qwerty")
         assertEquals(2f, qwertyX!!, 0.001f)
     }
+
+    @Test
+    fun `解析键帽背景图与暗色变体`() {
+        val cfg = parse("key:\n  background_image: themes/pixel/key.9.png\n  background_image_dark: themes/pixel/key_dark.9.png")!!
+        assertEquals("themes/pixel/key.9.png", cfg.backgroundImage)
+        assertEquals("themes/pixel/key_dark.9.png", cfg.backgroundImageDark)
+    }
+
+    @Test
+    fun `键帽背景图字段级合并`() {
+        val builtIn = KeyboardKeyPartial(backgroundImage = "themes/a.9.png", backgroundImageDark = "themes/a_dark.9.png")
+        val custom = KeyboardKeyPartial(backgroundImage = "themes/b.9.png")
+        val merged = KeysConfigHelper.mergeKeyConfigs(custom, builtIn)
+        assertEquals("themes/b.9.png", merged.backgroundImage)
+        assertEquals("themes/a_dark.9.png", merged.backgroundImageDark)
+    }
+
+    @Test
+    fun `自定义未写键帽背景图时沿用内置`() {
+        val builtIn = KeyboardKeyPartial(backgroundImage = "themes/a.9.png")
+        val merged = KeysConfigHelper.mergeKeyConfigs(KeyboardKeyPartial(), builtIn)
+        assertEquals("themes/a.9.png", merged.backgroundImage)
+    }
 }

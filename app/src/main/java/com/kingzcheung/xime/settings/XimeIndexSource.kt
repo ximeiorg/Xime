@@ -66,6 +66,9 @@ data class LayoutInstallResult(
     val failureReason: String? = null,
 )
 
+/** 本地 .xly 导入布局在偏好里的占位 id（没有市场 id）。 */
+internal const val IMPORTED_LAYOUT_ID = "__imported__"
+
 /**
  * 方案市场数据源：从镜像基址的 rimes/index.yaml（扁平索引，schemas 内联所有 MarketScheme）
  * 获取方案列表，按版本 sha256 下载；安装后用 [RimeDependencyResolver] 补齐编译依赖。
@@ -341,6 +344,7 @@ object XimeIndexSource {
             tmp.delete()
             return@withContext LayoutInstallResult(false, failureReason = download.failureReason)
         }
+        val previousFiles = SettingsPreferences.getAppliedLayoutFiles(context)
         val extracted = try {
             if (isZipFile(tmp)) extractLayoutZip(context, tmp) else installRawLayout(context, tmp)
         } catch (e: Exception) {
@@ -354,6 +358,8 @@ object XimeIndexSource {
                 false, failureReason = tr(R.string.s_jieyashibaihuobaoneirongbuhefa_05019),
             )
         }
+        // 新布局落盘成功后回收上一布局释放过、本次不再使用的旧资源，避免 themes/fonts/sounds 越积越多
+        deleteLayoutFiles(context, previousFiles, keep = extracted.toSet())
         LayoutInstallResult(success = true, files = extracted)
     }
 
@@ -409,21 +415,50 @@ object XimeIndexSource {
 
     /**
      * 恢复默认：删除清单内的文件（themes/fonts/sounds/自定义配置），并兜底移除 xime.custom.yaml。
-     * 路径越界一律跳过，避免误删 rime 目录之外的文件。
+     * 路径越界一律跳过，避免误删 rime 目录之外的文件；删除后顺手清理空目录。
      */
     suspend fun resetLayout(context: Context, files: List<String>): Boolean =
         withContext(Dispatchers.IO) {
-            val rimeDir = File(context.filesDir, "rime")
-            val rimeCanonical = rimeDir.canonicalFile
-            var ok = true
-            val targets = (files + "xime.custom.yaml").distinct()
-            for (rel in targets) {
-                val target = File(rimeDir, rel).canonicalFile
-                val within = target.path.startsWith(rimeCanonical.path + File.separator)
-                if (within && target.exists() && !target.delete()) ok = false
-            }
-            ok
+            deleteLayoutFiles(context, (files + "xime.custom.yaml").distinct())
         }
+
+    /**
+     * 删除 rime/ 下由布局释放的文件（[keep] 中的路径保留）。
+     * 仅接受 rime 目录内的相对路径，并清理删除后留下的空目录。
+     */
+    internal fun deleteLayoutFiles(
+        context: Context,
+        files: List<String>,
+        keep: Set<String> = emptySet(),
+    ): Boolean {
+        val rimeDir = File(context.filesDir, "rime")
+        val rimeCanonical = rimeDir.canonicalFile
+        var ok = true
+        val dirsToPrune = linkedSetOf<File>()
+        for (rel in files.distinct()) {
+            if (rel in keep) continue
+            val normalized = rel.removePrefix("./").trimStart('/')
+            val target = File(rimeDir, normalized).canonicalFile
+            val within = target.path.startsWith(rimeCanonical.path + File.separator)
+            if (!within) continue
+            if (target.exists() && !target.delete()) ok = false
+            target.parentFile?.let { dirsToPrune.add(it) }
+        }
+        // 从最深的目录开始向上删空目录（不越出 rime 根目录）
+        dirsToPrune.sortedByDescending { it.path.length }.forEach { dir ->
+            var cur: File? = dir
+            while (cur != null) {
+                val canonical = cur.canonicalFile
+                if (!canonical.path.startsWith(rimeCanonical.path + File.separator)) break
+                val children = canonical.list()
+                if (children != null && children.isEmpty()) {
+                    if (!canonical.delete()) break
+                    cur = canonical.parentFile
+                } else break
+            }
+        }
+        return ok
+    }
 
     /** 下载到 [dest] 并强校验 sha256（不匹配即删除并失败）。 */
     private fun downloadFileWithSha(
@@ -469,8 +504,13 @@ object XimeIndexSource {
     }
 
     /** 布局包（.xly，zip 容器）导入入口：复用布局市场同一套解压/白名单/防穿越逻辑。 */
-    internal fun importLayoutZip(context: Context, zipFile: File): List<String>? =
-        extractLayoutZip(context, zipFile)
+    internal fun importLayoutZip(context: Context, zipFile: File): List<String>? {
+        val previousFiles = SettingsPreferences.getAppliedLayoutFiles(context)
+        val written = extractLayoutZip(context, zipFile) ?: return null
+        deleteLayoutFiles(context, previousFiles, keep = written.toSet())
+        SettingsPreferences.setAppliedLayout(context, IMPORTED_LAYOUT_ID, "", written)
+        return written
+    }
 
     /** 解压布局包到 rime 用户目录：仅接受根级 xime.custom.yaml 与 themes/、fonts/、sounds/ 下文件。 */
     private fun extractLayoutZip(context: Context, zipFile: File): List<String>? {
@@ -480,38 +520,45 @@ object XimeIndexSource {
         val written = mutableListOf<String>()
         // 包内 xime.custom.yaml 可选（主题/字体包可以只有资源）；有则必须是合法 YAML 映射。
         if (!validateZipCustomConfig(zipFile)) return null
-        java.util.zip.ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                val name = entry.name
-                if (!entry.isDirectory && !isAppleDoubleName(name)) {
-                    val rel = name.removePrefix("./").trimStart('/')
-                    val allowed = rel == "xime.custom.yaml" ||
-                        rel.startsWith("themes/") || rel.startsWith("fonts/") ||
-                        rel.startsWith("sounds/")
-                    if (allowed) {
-                        val target = File(rimeDir, rel).canonicalFile
-                        if (target.path.startsWith(rimeCanonical.path + File.separator)) {
-                            // 配置文件走原子写（半截 YAML 会让全部自定义配置静默失效）；
-                            // 主题/字体等资源直接写，损坏后重新应用布局即可覆盖
-                            val writtenOk = if (rel == "xime.custom.yaml") {
-                                writeAtomically(target) { tmp ->
-                                    tmp.outputStream().use { out -> zis.copyTo(out) }
+        try {
+            java.util.zip.ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val name = entry.name
+                    if (!entry.isDirectory && !isAppleDoubleName(name)) {
+                        val rel = name.removePrefix("./").trimStart('/')
+                        val allowed = rel == "xime.custom.yaml" ||
+                            rel.startsWith("themes/") || rel.startsWith("fonts/") ||
+                            rel.startsWith("sounds/")
+                        if (allowed) {
+                            val target = File(rimeDir, rel).canonicalFile
+                            if (target.path.startsWith(rimeCanonical.path + File.separator)) {
+                                // 配置文件走原子写（半截 YAML 会让全部自定义配置静默失效）；
+                                // 主题/字体等资源直接写，损坏后重新应用布局即可覆盖
+                                val writtenOk = if (rel == "xime.custom.yaml") {
+                                    writeAtomically(target) { tmp ->
+                                        tmp.outputStream().use { out -> zis.copyTo(out) }
+                                    }
+                                } else {
+                                    target.parentFile?.mkdirs()
+                                    target.outputStream().use { out -> zis.copyTo(out) }
+                                    true
                                 }
+                                if (writtenOk) written.add(rel)
                             } else {
-                                target.parentFile?.mkdirs()
-                                target.outputStream().use { out -> zis.copyTo(out) }
-                                true
+                                Log.w(TAG, "skip zip-slip layout entry: $name")
                             }
-                            if (writtenOk) written.add(rel)
-                        } else {
-                            Log.w(TAG, "skip zip-slip layout entry: $name")
                         }
                     }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
                 }
-                zis.closeEntry()
-                entry = zis.nextEntry
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "extractLayoutZip failed", e)
+            // 解压中途失败时清掉本次已写出的半成品，避免留下未登记资源
+            deleteLayoutFiles(context, written)
+            return null
         }
         return written.ifEmpty { null }
     }

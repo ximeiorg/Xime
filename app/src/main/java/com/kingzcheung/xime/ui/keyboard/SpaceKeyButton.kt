@@ -80,7 +80,7 @@ fun SpaceKeyButton(
             .height((44 * LocalStretchFactor.current).dp)
             .then(shadowModifier)
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(glassFillPressed(backgroundColor, isPressed))
+            .keyFaceBackground(color = glassFillPressed(backgroundColor, isPressed), isPressed = isPressed)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)

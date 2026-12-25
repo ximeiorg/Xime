@@ -66,7 +66,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.settings.BackgroundConfig
 import com.kingzcheung.xime.ui.isTablet
+import com.kingzcheung.xime.ui.theme.keyboardBackground
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -92,6 +94,11 @@ data class CandidatePageState(
     val backgroundColor: Color,
     val textColor: Color,
     val keyBackgroundColor: Color = Color.Unspecified,
+    /** 左右栏按键文字/图标色（应取键盘键面文字色，而不是候选栏文字色） */
+    val keyTextColor: Color = Color.Unspecified,
+    /** 展开页底板背景（与键盘底板共用主题背景图/渐变）；null 时纯色 */
+    val keyboardBackground: BackgroundConfig? = null,
+    val isDarkTheme: Boolean = false,
     val bottomPaddingDp: Int = 0,
     /** "只看单字"过滤开启中（左栏底部切换按钮的选中态） */
     val singleCharFilter: Boolean = false,
@@ -197,6 +204,7 @@ fun CandidatePage(
     val rightRailWidth = if (isWide) 40.dp else 46.dp
     val keyBg = if (state.keyBackgroundColor == Color.Unspecified)
         state.textColor.copy(alpha = 0.12f) else state.keyBackgroundColor
+    val railTextColor = if (state.keyTextColor == Color.Unspecified) state.textColor else state.keyTextColor
     val dividerColor = state.textColor.copy(alpha = 0.12f)
     val railSymbols = state.railSymbols.ifEmpty { QUICK_SYMBOLS }
     // 九键输入/选择态：左栏显示音节拼音候选（与键盘左栏同源同点击）；空闲态回落符号列表
@@ -251,7 +259,7 @@ fun CandidatePage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(state.backgroundColor)
+            .keyboardBackground(state.keyboardBackground, state.isDarkTheme, state.backgroundColor)
     ) {
         Row(
             modifier = Modifier
@@ -308,7 +316,7 @@ fun CandidatePage(
                         // 圆角由容器统一裁剪：列表滚动时内容被裁在圆角内，
                         // 圆角不再依赖首/末 item 的位置（修复滚动时首/尾圆角丢失）
                         .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                        .background(keyBg)
+                        .keyFaceBackground(color = keyBg)
                         .onSizeChanged { railListHeightPx = it.height }
                 ) {
                     if (railItems.size <= 4) {
@@ -320,7 +328,7 @@ fun CandidatePage(
                                     else callbacks.onCommitText?.invoke(item)
                                 },
                                 keyBg = keyBg,
-                                textColor = state.textColor,
+                                textColor = railTextColor,
                                 modifier = Modifier.weight(1f),
                                 isSelected = isPinyinRail && index == state.railSelectedPinyinIndex,
                                 accentColor = state.railAccentColor,
@@ -342,7 +350,7 @@ fun CandidatePage(
                                         else callbacks.onCommitText?.invoke(item)
                                     },
                                     keyBg = keyBg,
-                                    textColor = state.textColor,
+                                    textColor = railTextColor,
                                     modifier = Modifier.height(itemHeightDp),
                                     isSelected = isPinyinRail && index == state.railSelectedPinyinIndex,
                                     accentColor = state.railAccentColor,
@@ -355,7 +363,7 @@ fun CandidatePage(
                 }
                 RailKey(
                     onClick = { callbacks.onToggleSingleCharFilter?.invoke() },
-                    keyBg = if (state.singleCharFilter) state.textColor.copy(alpha = 0.28f) else keyBg,
+                    keyBg = if (state.singleCharFilter) railTextColor.copy(alpha = 0.22f) else keyBg,
                     // 键位区内缩（同九键符号键 KeyButton 的 LocalKeyVisualPadding）：
                     // 视觉块顶/底边与键盘态符号键一致，间隙同为 spacedBy+两侧 keySpacingY
                     modifier = Modifier
@@ -368,7 +376,7 @@ fun CandidatePage(
                     // 显示当前模式：候选（全部）/ 单字（筛选中，高亮底色）
                     Text(
                         text = if (state.singleCharFilter) tr(R.string.s_danzi) else tr(R.string.s_houxuan),
-                        color = state.textColor,
+                        color = railTextColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1
@@ -491,7 +499,7 @@ fun CandidatePage(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Backspace,
                         contentDescription = tr(R.string.s_tuige),
-                        tint = state.textColor,
+                        tint = railTextColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -507,7 +515,7 @@ fun CandidatePage(
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowUp,
                         contentDescription = tr(R.string.s_shangyiye),
-                        tint = if (listState.canScrollBackward) state.textColor else state.textColor.copy(alpha = 0.3f),
+                        tint = if (listState.canScrollBackward) railTextColor else railTextColor.copy(alpha = 0.3f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -523,7 +531,7 @@ fun CandidatePage(
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowDown,
                         contentDescription = tr(R.string.s_xiayiye),
-                        tint = if (listState.canScrollForward) state.textColor else state.textColor.copy(alpha = 0.3f),
+                        tint = if (listState.canScrollForward) railTextColor else railTextColor.copy(alpha = 0.3f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -536,7 +544,7 @@ fun CandidatePage(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
                         contentDescription = tr(R.string.s_huiche),
-                        tint = state.textColor,
+                        tint = railTextColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -857,12 +865,13 @@ private fun RailKey(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerRadius))
-            .background(
-                when {
+            .keyFaceBackground(
+                color = when {
                     !enabled -> keyBg.copy(alpha = 0.4f)
                     isPressed -> keyBg.copy(alpha = 0.7f)
                     else -> keyBg
-                }
+                },
+                isPressed = isPressed && enabled,
             )
             .tolerantClick(
                 enabled = enabled,

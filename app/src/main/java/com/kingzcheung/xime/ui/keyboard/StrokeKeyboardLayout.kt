@@ -431,7 +431,7 @@ private fun StrokeKeyboardContent(
                     .padding(LocalKeyVisualPadding.current)
                     .then(symbolPanelShadowModifier)
                     .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                    .background(glassFill(sidePanelBackground))
+                    .keyFaceBackground(color = glassFill(sidePanelBackground))
             ) {
                 if (strokeSideSymbols.size <= 4) {
                     Column(
@@ -897,7 +897,7 @@ private fun ResetKey(
             .padding(horizontal = 2.dp, vertical = 4.dp)
             .then(shadowModifier)
             .clip(shape)
-            .background(glassFillPressed(backgroundColor, isPressed))
+            .keyFaceBackground(color = glassFillPressed(backgroundColor, isPressed), isPressed = isPressed)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     isPressed = true
@@ -1033,7 +1033,7 @@ private fun StrokeSpaceButton(
                 .fillMaxSize()
                 .then(shadowModifier)
                 .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                .background(glassFill(backgroundColor))
+                .keyFaceBackground(color = glassFill(backgroundColor))
         )
         if (voiceSticky) {
             Text(

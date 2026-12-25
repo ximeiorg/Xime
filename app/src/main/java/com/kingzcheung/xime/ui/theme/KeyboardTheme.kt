@@ -13,6 +13,7 @@ import com.kingzcheung.xime.i18n.tr
 import com.kingzcheung.xime.settings.BackgroundConfig
 import com.kingzcheung.xime.settings.ColorSchemeEntry
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.SettingsPreferences
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -149,8 +150,37 @@ object KeyboardThemes {
             .filterKeys { it !in existingIds }
             .map { (id, entry) -> buildSchemeFromConfig(context, id, entry) }
             .filterNotNull()
-        themesCache = overridden + newThemes
-        themesMapCache = themesCache.associateBy { it.id }
+        val all = overridden + newThemes
+        // 自定义布局声明了 color_schemes 时，主题列表只保留该布局自带的配色，
+        // 避免在布局内混选内置默认主题导致配色/布局割裂；未声明时仍用内置配色表。
+        val customIds = KeysConfigHelper.loadCustomColorSchemeIds(context)
+        val inheritDefaults = KeysConfigHelper.loadInheritDefaultColorSchemes(context)
+        val scoped = if (customIds != null && !inheritDefaults) {
+            all.filter { it.id in customIds }.ifEmpty { all }
+        } else {
+            all
+        }
+        themesCache = scoped
+        themesMapCache = scoped.associateBy { it.id }
+        ensureValidThemePreference(context)
+    }
+
+    /** 当前保存的主题不在可用列表时，切到布局 style.color_scheme 默认主题（或首个可用主题）。 */
+    private fun ensureValidThemePreference(context: Context) {
+        val current = SettingsPreferences.getKeyboardTheme(context)
+        if (themesMapCache.containsKey(current)) return
+        val isDark = when (SettingsPreferences.getDarkMode(context)) {
+            1 -> true
+            0 -> false
+            else -> (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val layoutDefault = KeysConfigHelper.loadThemeIdForMode(context, isDark)
+        val fallback = layoutDefault.takeIf { themesMapCache.containsKey(it) }
+            ?: themesCache.firstOrNull()?.id
+            ?: return
+        SettingsPreferences.setKeyboardTheme(context, fallback)
     }
 
     /**

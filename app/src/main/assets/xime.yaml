@@ -30,6 +30,9 @@ style:
     dark: slate_gray
   # 显示模式：0=浅色, 1=深色, 2=跟随系统（默认）
   dark_mode: 2
+  # 自定义布局（xime.custom.yaml）声明了 color_schemes 时，主题设置默认只显示该布局自带的配色；
+  # 如需同时保留内置默认配色可选，在这里声明继承：
+  # inherit_default_color_schemes: true
 
 # ── 候选栏图标自定义（可选，写在 xime.custom.yaml 顶层；与主题色里的候选栏底色分开）──
 # 资源路径规则与主题背景图一致（相对 rime/ 目录，或 rime/、/ 前缀），支持 PNG / WebP / JPG / SVG，
@@ -564,6 +567,11 @@ keyboard:
   #                配 72 时保持 38%，不会被顶亮
   # rim:           键帽高光边强度（0-1，默认 0 = 不画）；玻璃键帽靠它立起质感
   #                光走上下两条边（顶边亮、底边是余光），左右两条边留空
+  # background_image:      键帽九宫格背景图（.9.png，路径规则同主题图片：相对 rime/ 或 themes/...）；
+  #                        拉伸区由 .9.png 四边黑线标记；图片先铺纯色键帽底再叠图，
+  #                        透明区域露出底色（可保留 ?123 / 回车等按键级配色），
+  #                        固定角按图片像素 1:1 绘制并最近邻采样；不配置时沿用纯色键帽
+  # background_image_dark: 暗色模式的键帽背景图；未配置时沿用 background_image
   key:
     corner_radius: 8
     alpha: 100

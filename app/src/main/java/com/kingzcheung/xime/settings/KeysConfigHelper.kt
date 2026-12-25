@@ -201,6 +201,10 @@ data class KeyboardKeyConfig(
     /** 各键盘单独覆盖的圆角/间距，key 为键盘名（qwerty/t9/number/stroke/symbol，
      *  平板档可写 `<名>_tablet`，加载时并到同名基础项） */
     val spacingOverrides: Map<String, KeyboardSpacingConfig> = emptyMap(),
+    /** 键帽背景九宫格图片（.9.png，路径解析同主题图片；null = 使用纯色键帽） */
+    val backgroundImage: String? = null,
+    /** 暗色模式下的键帽背景图；未配置时沿用 [backgroundImage] */
+    val backgroundImageDark: String? = null,
 ) {
     /**
      * 获取指定键盘的有效间距（覆盖值优先，回退全局值）。
@@ -734,6 +738,8 @@ internal data class KeyboardKeyPartial(
     val spacingX: Float? = null,
     val spacingY: Float? = null,
     val spacingOverrides: Map<String, KeyboardSpacingConfig>? = null,
+    val backgroundImage: String? = null,
+    val backgroundImageDark: String? = null,
 )
 
 internal data class KeyboardT9Partial(
@@ -785,6 +791,12 @@ data class StyleConfig(
     val candidateFont: String? = null,
     @SerialName("comment_font")
     val commentFont: String? = null,
+    /**
+     * 自定义布局声明了 color_schemes 时，是否同时继承内置默认配色列表。
+     * null/false = 主题设置只使用本配置声明的配色；true = 内置默认配色 + 本配置配色都可选。
+     */
+    @SerialName("inherit_default_color_schemes")
+    val inheritDefaultColorSchemes: Boolean? = null,
 )
 
 /**
@@ -1712,6 +1724,8 @@ object KeysConfigHelper {
             spacingX = tiered(custom?.spacingX, builtIn?.spacingX, null),
             spacingY = tiered(custom?.spacingY, builtIn?.spacingY, null),
             spacingOverrides = mergeSpacingOverrides(custom?.spacingOverrides, builtIn?.spacingOverrides),
+            backgroundImage = tiered(custom?.backgroundImage, builtIn?.backgroundImage, null),
+            backgroundImageDark = tiered(custom?.backgroundImageDark, builtIn?.backgroundImageDark, null),
         )
 
     /** 按键盘名合并圆角/间距覆盖：同名项字段级 fallback（custom 非空字段覆盖 builtIn）。 */
@@ -1748,6 +1762,8 @@ object KeysConfigHelper {
             spacingX = partial.spacingX,
             spacingY = partial.spacingY,
             spacingOverrides = partial.spacingOverrides ?: emptyMap(),
+            backgroundImage = partial.backgroundImage,
+            backgroundImageDark = partial.backgroundImageDark,
         )
     }
 
@@ -1759,6 +1775,8 @@ object KeysConfigHelper {
             var cornerRadius: Int? = null
             var spacingX: Float? = null
             var spacingY: Float? = null
+            var backgroundImage: String? = null
+            var backgroundImageDark: String? = null
             val spacingOverrides = mutableMapOf<String, KeyboardSpacingConfig>()
             // 优先读取 key.corner_radius
             val keyNode = keyboardNode.opt<YamlMap>("key")
@@ -1774,6 +1792,12 @@ object KeysConfigHelper {
                     } else if (key == "spacing_y") {
                         val value = (vNode as? YamlScalar)?.content ?: continue
                         spacingY = value.toFloatOrNull()
+                    } else if (key == "background_image") {
+                        val value = (vNode as? YamlScalar)?.content ?: continue
+                        backgroundImage = value.trim().takeIf { it.isNotEmpty() }
+                    } else if (key == "background_image_dark") {
+                        val value = (vNode as? YamlScalar)?.content ?: continue
+                        backgroundImageDark = value.trim().takeIf { it.isNotEmpty() }
                     } else if (vNode is YamlMap) {
                         // 键盘级覆盖：keyboard.key.<键盘名>.corner_radius/spacing_x/spacing_y
                         var overrideX: Float? = null
@@ -1812,6 +1836,8 @@ object KeysConfigHelper {
                 spacingX = spacingX,
                 spacingY = spacingY,
                 spacingOverrides = spacingOverrides.ifEmpty { null },
+                backgroundImage = backgroundImage,
+                backgroundImageDark = backgroundImageDark,
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to parse keyboard key config", e)
@@ -2527,6 +2553,7 @@ object KeysConfigHelper {
         return StyleConfig(
             colorScheme = mergeColorSchemeMode(default.colorScheme, custom.colorScheme),
             darkMode = custom.darkMode ?: default.darkMode,
+            inheritDefaultColorSchemes = custom.inheritDefaultColorSchemes ?: default.inheritDefaultColorSchemes,
         )
     }
 
@@ -2660,6 +2687,29 @@ object KeysConfigHelper {
         val merged = loadMergedConfig(context)
         return merged.colorSchemes ?: emptyMap()
     }
+
+    /**
+     * 当前 xime.custom.yaml 显式定义的配色 id 列表（仅读自定义文件，不合并内置）；
+     * 未定义 color_schemes 或为空时返回 null（主题设置回退使用内置配色列表）。
+     */
+    fun loadCustomColorSchemeIds(context: Context): Set<String>? {
+        val text = readCustomText(context) ?: return null
+        return parseCustomColorSchemeIds(text)
+    }
+
+    internal fun parseCustomColorSchemeIds(yamlText: String): Set<String>? = try {
+        val root = cachedYamlNode(yamlText) as? YamlMap ?: return null
+        val cs = root.opt<YamlMap>("color_schemes") ?: return null
+        cs.entries.keys.mapNotNull { (it as? YamlScalar)?.content?.trim()?.takeIf(String::isNotEmpty) }
+            .toCollection(LinkedHashSet())
+            .takeIf { it.isNotEmpty() }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** 自定义布局是否声明继承内置默认配色列表（style.inherit_default_color_schemes）。 */
+    fun loadInheritDefaultColorSchemes(context: Context): Boolean =
+        loadMergedConfig(context).style?.inheritDefaultColorSchemes == true
 
     /** 从 xime.yaml 加载默认主题 ID（style.color_scheme 的 light 字段）。 */
     fun loadDefaultThemeId(context: Context): String {
