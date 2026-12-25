@@ -41,6 +41,8 @@ data class LayoutMarketUiState(
     /** 当前已应用的布局 id / 版本 */
     val appliedLayoutId: String = "",
     val appliedVersion: String = "",
+    /** 当前是否存在自定义布局（市场 / 导入 / 手动 xime.custom.yaml） */
+    val hasAppliedLayout: Boolean = false,
 ) {
     val availableTags: List<String>
         get() = layouts.flatMap { it.layout.tags }
@@ -64,10 +66,14 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
     val uiState: StateFlow<LayoutMarketUiState> = _uiState.asStateFlow()
 
     init {
+        val appliedFiles = SettingsPreferences.getAppliedLayoutFiles(context)
         _uiState.update {
             it.copy(
                 appliedLayoutId = SettingsPreferences.getAppliedLayoutId(context),
                 appliedVersion = SettingsPreferences.getAppliedLayoutVersion(context),
+                hasAppliedLayout = SettingsPreferences.getAppliedLayoutId(context).isNotBlank() ||
+                    appliedFiles.isNotEmpty() ||
+                    java.io.File(context.filesDir, "rime/xime.custom.yaml").isFile,
             )
         }
         loadLayouts()
@@ -161,6 +167,7 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
                         installProgress = 0f,
                         appliedLayoutId = layout.id,
                         appliedVersion = targetVersion,
+                        hasAppliedLayout = true,
                         layouts = state.layouts.map {
                             if (it.layout.id == layout.id) it.copy(installedVersion = targetVersion) else it
                         },
@@ -181,7 +188,7 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
 
     /** 恢复默认：删除当前布局写入的文件并重载。 */
     fun resetLayout() {
-        if (_uiState.value.appliedLayoutId.isBlank()) return
+        if (!_uiState.value.hasAppliedLayout && _uiState.value.appliedLayoutId.isBlank()) return
         if (_uiState.value.installingId != null) return
         viewModelScope.launch {
             val files = SettingsPreferences.getAppliedLayoutFiles(context)
@@ -196,6 +203,7 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
                     installingId = null,
                     appliedLayoutId = "",
                     appliedVersion = "",
+                    hasAppliedLayout = false,
                     layouts = state.layouts.map { it.copy(installedVersion = null) },
                     toastMessage = tr(R.string.s_yihuifumoren),
                 )

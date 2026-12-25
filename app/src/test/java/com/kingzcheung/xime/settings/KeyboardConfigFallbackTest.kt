@@ -227,4 +227,35 @@ class KeyboardConfigFallbackTest {
         assertEquals(DEFAULT_INDEX_BASE_URLS, cfg.resolvedBaseUrls)
         assertEquals(DEFAULT_INDEX_BASE_URLS, XimeIndexConfig().resolvedBaseUrls)
     }
+
+    @Test
+    fun `解析自定义布局声明的 color_schemes id`() {
+        val ids = KeysConfigHelper.parseCustomColorSchemeIds(
+            "color_schemes:\n  newyear:\n    name: 元旦\n  festival_alt:\n    name: 备选\n"
+        )
+        assertEquals(setOf("newyear", "festival_alt"), ids)
+    }
+
+    @Test
+    fun `未声明 color_schemes 时返回 null`() {
+        assertNull(
+            KeysConfigHelper.parseCustomColorSchemeIds("keyboard:\n  key:\n    corner_radius: 8\n")
+        )
+    }
+
+    @Test
+    fun `style 合并继承默认配色声明`() {
+        val builtIn = StyleConfig(darkMode = 2)
+        val custom = StyleConfig(inheritDefaultColorSchemes = true)
+        val merged = KeysConfigHelper.mergeStyleForTest(builtIn, custom)!!
+        assertEquals(true, merged.inheritDefaultColorSchemes)
+        assertEquals(2, merged.darkMode)
+    }
+
+    @Test
+    fun `未声明继承默认配色时保持 null`() {
+        val merged = KeysConfigHelper.mergeStyleForTest(StyleConfig(darkMode = 2), StyleConfig(darkMode = 0))!!
+        assertNull(merged.inheritDefaultColorSchemes)
+        assertEquals(0, merged.darkMode)
+    }
 }

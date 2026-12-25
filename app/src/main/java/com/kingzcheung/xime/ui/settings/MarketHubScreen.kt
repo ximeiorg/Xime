@@ -2383,6 +2383,25 @@ private fun LayoutsMarketTab(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (uiState.hasAppliedLayout) {
+                    item(key = "reset_applied_layout") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tr(R.string.s_jianpanbuju),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedButton(
+                                onClick = { viewModel.resetLayout() },
+                                enabled = uiState.installingId == null,
+                            ) { Text(tr(R.string.s_huifumoren)) }
+                        }
+                    }
+                }
                 when {
                     uiState.isLoading && uiState.layouts.isEmpty() -> item {
                         MarketCenterBox(

@@ -501,7 +501,7 @@ private fun T9KeyboardContent(
                 .padding(LocalKeyVisualPadding.current)
                 .then(candidateShadowModifier)
                 .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                .background(glassFill(panelBackground))
+                .keyFaceBackground(color = glassFill(panelBackground))
                 .glassRim(RoundedCornerShape(LocalKeyCornerRadius.current))
         ) {
             val showCandidates = controller.leftPanelState != T9InputController.LeftPanelState.IDLE
@@ -1146,7 +1146,7 @@ private fun ResetKey(
             .padding(horizontal = 2.dp, vertical = 4.dp)
             .then(shadowModifier)
             .clip(shape)
-            .background(glassFillPressed(backgroundColor, isPressed))
+            .keyFaceBackground(color = glassFillPressed(backgroundColor, isPressed), isPressed = isPressed)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     isPressed = true
@@ -1292,7 +1292,7 @@ private fun T9SpaceKey(
                 .fillMaxSize()
                 .then(spaceShadowModifier)
                 .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                .background(glassFill(backgroundColor))
+                .keyFaceBackground(color = glassFill(backgroundColor))
                 .glassRim(RoundedCornerShape(LocalKeyCornerRadius.current))
         )
         if (voiceSticky) {

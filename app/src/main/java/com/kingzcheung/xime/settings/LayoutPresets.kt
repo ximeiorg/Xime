@@ -11,9 +11,8 @@ import java.nio.file.StandardCopyOption
  * 内置键盘布局的落盘逻辑：把 [KeyboardLayoutPreset] 对应的 `xime.custom.yaml` 写到
  * rime 用户目录（`files/rime/`）。
  *
- * 只覆盖「我们自己写进去」的文件：默认布局表示不写自定义配置，但如果当前文件与某个
- * 内置预设逐字节相同（说明是向导或布局市场刚写进去的），就删掉它回到基座，
- * 避免把用户自己写的配置误删。
+ * 默认布局表示不写自定义配置：应用默认布局会删除当前的 xime.custom.yaml，
+ * 并一并回收已应用布局登记的资源文件（themes/fonts/sounds），回到内置默认布局。
  */
 object LayoutPresets {
     private const val TAG = "LayoutPresets"
@@ -45,17 +44,18 @@ object LayoutPresets {
         return writeAtomically(target, content)
     }
 
-    /** 默认布局：仅当当前文件确实来自内置预设时才删除。 */
+    /** 默认布局：移除 xime.custom.yaml 以及上次应用布局释放的全部资源，真正回到默认布局。 */
     private fun restoreDefault(context: Context, target: File): Boolean {
-        if (!target.isFile) return false
-        val current = runCatching { target.readBytes() }.getOrNull() ?: return false
-        val isBuiltIn = KeyboardLayoutPreset.entries.any { preset ->
-            val path = preset.presetAsset ?: return@any false
-            runCatching { context.assets.open(path).use { it.readBytes() }.contentEquals(current) }
-                .getOrDefault(false)
-        }
-        if (!isBuiltIn) return false
-        return runCatching { target.delete() }.getOrDefault(false)
+        val appliedFiles = SettingsPreferences.getAppliedLayoutFiles(context)
+        if (!target.isFile && appliedFiles.isEmpty()) return false
+        return runCatching {
+            val ok = XimeIndexSource.deleteLayoutFiles(
+                context,
+                (appliedFiles + FILE_NAME).distinct(),
+            )
+            SettingsPreferences.clearAppliedLayout(context)
+            ok
+        }.getOrDefault(false)
     }
 
     /** 原子落盘：写同目录 tmp 再 rename，避免进程被杀留下半截 YAML。 */

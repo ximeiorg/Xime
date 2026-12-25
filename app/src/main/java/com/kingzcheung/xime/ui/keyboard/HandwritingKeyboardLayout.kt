@@ -305,7 +305,7 @@ fun HandwritingKeyboardLayout(
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(keyPadding)
                         .clip(RoundedCornerShape(radius))
-                        .background(if (pressed) Color(0x80000000) else bg),
+                        .keyFaceBackground(color = if (pressed) Color(0x80000000) else bg, isPressed = pressed),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text, color = textColor, fontSize = buttonFontSize,
@@ -342,7 +342,7 @@ fun HandwritingKeyboardLayout(
                 Box(
                     modifier = Modifier.weight(w).fillMaxSize().padding(keyPadding)
                         .clip(RoundedCornerShape(radius))
-                        .background(if (pressedButton == idx) Color(0x40000000) else bg),
+                        .keyFaceBackground(color = if (pressedButton == idx) Color(0x40000000) else bg, isPressed = pressedButton == idx),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text, color = txtColor, fontSize = buttonFontSize,

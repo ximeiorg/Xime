@@ -466,12 +466,14 @@ fun KeyButton(
             .padding(LocalKeyVisualPadding.current)
             .then(shadowModifier)
             .clip(keyClipShape)
-            .background(
-                glassFill(
+            .keyFaceBackground(
+                color = glassFill(
                     if (isPressed) darkenColor(backgroundColor, 0.2f)
                     else if (isHighlighted) backgroundColor.copy(alpha = 0.8f)
                     else backgroundColor
-                )
+                ),
+                isPressed = isPressed,
+                isHighlighted = isHighlighted,
             )
             .glassRim(keyClipShape)
             .keySemantics(a11yDescription, a11yState) { currentOnClick() },
@@ -921,8 +923,8 @@ fun SwipeableKeyButton(
             .padding(LocalKeyVisualPadding.current)
             .then(shadowModifier)
             .clip(keyClipShape)
-            .background(
-                if (isPressed && glassLimit < 0.99f) {
+            .keyFaceBackground(
+                color = if (isPressed && glassLimit < 0.99f) {
                     pressedKeyFill(backgroundColor, glassLimit)
                 } else {
                     glassFill(
@@ -930,7 +932,9 @@ fun SwipeableKeyButton(
                         else if (isHighlighted) backgroundColor.copy(alpha = 0.8f)
                         else backgroundColor
                     )
-                }
+                },
+                isPressed = isPressed,
+                isHighlighted = isHighlighted,
             )
             .glassRim(keyClipShape)
             .keySemantics(a11yDescription, a11yState) { currentOnClick() },
@@ -1295,12 +1299,14 @@ fun IconKeyButton(
             .padding(LocalKeyVisualPadding.current)
             .then(shadowModifier)
             .clip(keyClipShape)
-            .background(
-                glassFill(
+            .keyFaceBackground(
+                color = glassFill(
                     if (isPressed) darkenColor(backgroundColor, 0.1f)
                     else if (isHighlighted) darkenColor(backgroundColor, 0.2f)
                     else backgroundColor
-                )
+                ),
+                isPressed = isPressed,
+                isHighlighted = isHighlighted,
             )
             .glassRim(keyClipShape)
             .keySemantics(a11yDescription, a11yState) { currentOnClick() },
@@ -1760,12 +1766,14 @@ fun SwipeableIconKeyButton(
             .padding(LocalKeyVisualPadding.current)
             .then(shadowModifier)
             .clip(keyClipShape)
-            .background(
-                glassFill(
+            .keyFaceBackground(
+                color = glassFill(
                     if (isPressed) darkenColor(backgroundColor, 0.2f)
                     else if (isHighlighted) backgroundColor.copy(alpha = 0.8f)
                     else backgroundColor
-                )
+                ),
+                isPressed = isPressed,
+                isHighlighted = isHighlighted,
             )
             .glassRim(keyClipShape)
             .keySemantics(a11yDescription, a11yState) { currentOnClick() },
@@ -2196,7 +2204,10 @@ fun SwipeableKeyButtonLandscape(
             .padding(LocalKeyVisualPadding.current)
             .then(shadowModifier)
             .clip(keyClipShape)
-            .background(if (isPressed) darkenColor(backgroundColor) else backgroundColor)
+            .keyFaceBackground(
+                color = if (isPressed) darkenColor(backgroundColor) else backgroundColor,
+                isPressed = isPressed,
+            )
             .glassRim(keyClipShape),
         contentAlignment = Alignment.TopStart
     ) {

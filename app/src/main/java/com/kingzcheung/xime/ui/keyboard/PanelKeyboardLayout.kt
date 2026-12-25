@@ -536,7 +536,7 @@ private fun OperatorPillarKey(
             .fillMaxWidth()
             .then(shadowModifier)
             .clip(shape)
-            .background(glassFillPressed(backgroundColor, isPressed))
+            .keyFaceBackground(color = glassFillPressed(backgroundColor, isPressed), isPressed = isPressed)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {

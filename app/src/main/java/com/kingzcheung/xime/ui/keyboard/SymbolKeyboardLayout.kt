@@ -265,11 +265,12 @@ private fun SymbolButton(
         modifier = modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(
-                glassFill(
+            .keyFaceBackground(
+                color = glassFill(
                     if (isPressed) androidx.compose.ui.graphics.lerp(backgroundColor, Color.Black, 0.2f)
                     else backgroundColor
-                )
+                ),
+                isPressed = isPressed,
             )
             .glassRim(RoundedCornerShape(LocalKeyCornerRadius.current))
             .tolerantClick(

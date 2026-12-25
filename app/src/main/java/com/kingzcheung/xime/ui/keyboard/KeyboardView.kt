@@ -238,6 +238,7 @@ fun KeyboardView(
     val kbColors = KeysConfigHelper.getKeyboardColors()
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
+    val keyBgImage = rememberKeyBackgroundImage(state.isDarkTheme)
     val longToColor: (Long) -> androidx.compose.ui.graphics.Color = { if (it > 0xFFFFFF) androidx.compose.ui.graphics.Color(it) else androidx.compose.ui.graphics.Color(0xFF000000 or it) }
     val keyboardBgColor = KeyboardThemes.getKeyboardBackgroundColor(state.themeId, state.isDarkTheme)
     // 键帽不透明度：用配置里已按深浅主题解析好的值（浮动键盘一律不透明）
@@ -303,6 +304,7 @@ fun KeyboardView(
         onDragEnd = { callbacks.onFloatingKeyboardDragEnd?.invoke() },
         onCardPositioned = onCardPositioned,
     ) {
+    CompositionLocalProvider(LocalKeyBackgroundImage provides keyBgImage) {
     Box(
         modifier = contentModifier.onSizeChanged { size ->
             measuredWidthDp = with(densityForMeasure) { size.width.toDp().value.roundToInt() }
@@ -752,6 +754,9 @@ fun KeyboardView(
                         backgroundColor = keyboardBgColor,
                         textColor = candidateTextColor,
                         keyBackgroundColor = keyBgColor,
+                        keyTextColor = keyTextColor,
+                        keyboardBackground = themeScheme.keyboardBackground,
+                        isDarkTheme = state.isDarkTheme,
                         bottomPaddingDp = state.keyboardBottomPaddingDp,
                         singleCharFilter = singleCharFilter,
                         railSymbols = customRailSymbols.orEmpty(),
@@ -1644,7 +1649,7 @@ fun KeyboardView(
 }
 }
 }
-
+}
 
 
 /** 长按删除待确认项：词文本 + 用户确认后执行的删除动作（候选栏/展开页共用）。 */
