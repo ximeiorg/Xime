@@ -41,6 +41,29 @@ class KeyboardThemeTest {
     }
 
     @Test
+    fun `候选栏背景未配置时默认透明`() {
+        val theme = KeyboardThemes.getThemeById("lavender_purple")
+        assertEquals(Color.Transparent, theme.candidateBarBgLight)
+        assertEquals(Color.Transparent, theme.candidateBarBgDark)
+        assertEquals(Color.Transparent, KeyboardThemes.getCandidateBarBackgroundColor("lavender_purple", false))
+        assertEquals(Color.Transparent, KeyboardThemes.getCandidateBarBackgroundColor("lavender_purple", true))
+    }
+
+    @Test
+    fun `配色方案候选栏底色按明暗解析`() {
+        val entry = com.kingzcheung.xime.settings.ColorSchemeEntry(
+            candidateBarBgColor = 0xDB9A9A,
+            candidateBarBgColorDark = 0x3A2222,
+        )
+        assertEquals(Color(0xFFDB9A9A), KeyboardThemes.resolveCandidateBarBgColor(entry, false))
+        assertEquals(Color(0xFF3A2222), KeyboardThemes.resolveCandidateBarBgColor(entry, true))
+        // 暗色未单独配置时留空，由全局或透明兜底
+        val lightOnly = com.kingzcheung.xime.settings.ColorSchemeEntry(candidateBarBgColor = 0xDB9A9A)
+        assertEquals(Color(0xFFDB9A9A), KeyboardThemes.resolveCandidateBarBgColor(lightOnly, false))
+        org.junit.Assert.assertNull(KeyboardThemes.resolveCandidateBarBgColor(lightOnly, true))
+    }
+
+    @Test
     fun `陶土橙背景走暗色分支`() {
         // 落日橙光深色功能键 0xD97757，亮度低于阈值应配柔白文字
         assertEquals(

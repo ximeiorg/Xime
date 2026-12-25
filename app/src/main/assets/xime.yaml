@@ -83,7 +83,8 @@ fuzzy_pinyin:
 #   keyboard_bg_color      - 键盘背景后备色（配置了 keyboard_background 时以 background 为准）
 #   key_bg_color / key_bg_color_dark           - 按键底色（亮/暗）
 #   special_key_bg_color / _dark               - 特殊按键底色（亮/暗）
-#   candidate_bar_bg_color                     - 候选栏底色
+#   candidate_bar_bg_color / _dark             - 候选栏底色（亮/暗），未设置时回退全局
+#                                                 keyboard.colors 或透明（透出键盘背景）
 #   key_text_color / key_text_color_dark       - 按键文字色（亮/暗）
 #   candidate_text_color / _dark               - 候选文字色（亮/暗）
 #   candidate_selected_text_color / _dark      - 候选选中文字色（亮/暗），未设置时亮色回退
@@ -495,6 +496,8 @@ keyboard:
   # key_bg_color_dark        - 按键底色（暗色）
   # special_key_bg_color     - 特殊按键底色（亮色）
   # special_key_bg_color_dark- 特殊按键底色（暗色）
+  # candidate_bar_bg_color   - 候选栏底色（亮色，默认透明=透出键盘背景）
+  # candidate_bar_bg_color_dark - 候选栏底色（暗色，默认透明=透出键盘背景）
   # key_text_color           - 按键文字颜色（亮色）
   # key_text_color_dark      - 按键文字颜色（暗色）
   # candidate_text_color     - 候选文字颜色（亮色）

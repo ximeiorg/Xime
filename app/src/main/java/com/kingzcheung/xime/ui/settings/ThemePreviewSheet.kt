@@ -214,6 +214,7 @@ private fun ThemeKeyboardPreview(
     val selectedTextColor = KeyboardThemes.getCandidateSelectedTextColorOverride(theme.id, isDark)
         ?: if (isDark) theme.candidateSelectedTextColorDark else theme.candidateSelectedTextColorLight
     val selectedBgColor = KeyboardThemes.getCandidateSelectedBgColor(theme.id, isDark)
+    val candidateBarBgColor = KeyboardThemes.getCandidateBarBackgroundColor(theme.id, isDark)
     // 与实机键盘同一条取色逻辑（亮度自适应），保证预览所见即所得
     val specialTextColor = KeyboardThemes.getSpecialKeyTextColorForBackground(
         specialKeyColor, textColor
@@ -236,7 +237,13 @@ private fun ThemeKeyboardPreview(
                     .fillMaxSize()
                     .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
             ) {
-                CandidateBarPreview(candidateTextColor, selectedTextColor, selectedBgColor, candidateTextSize)
+                CandidateBarPreview(
+                    candidateTextColor,
+                    selectedTextColor,
+                    selectedBgColor,
+                    candidateTextSize,
+                    candidateBarBgColor,
+                )
 
                 Column(modifier = Modifier
                     .fillMaxWidth()
@@ -342,11 +349,13 @@ private fun CandidateBarPreview(
     selectedTextColor: Color,
     selectedBgColor: Color,
     textSize: Int,
+    backgroundColor: Color = Color.Transparent,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
+            .background(backgroundColor)
             .padding(horizontal = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {

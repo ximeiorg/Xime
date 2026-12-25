@@ -266,6 +266,8 @@ fun KeyboardView(
         ?: KeyboardThemes.getCandidateSelectedTextColor(state.themeId, state.isDarkTheme)
     val candidateSelectedBgColor =
         KeyboardThemes.getCandidateSelectedBgColor(state.themeId, state.isDarkTheme)
+    val candidateBarBgColor =
+        KeyboardThemes.getCandidateBarBackgroundColor(state.themeId, state.isDarkTheme)
     val dividerColor = if (state.isDarkTheme) androidx.compose.ui.graphics.Color(0xFF3C4043) else androidx.compose.ui.graphics.Color(0xFFDADCE0)
 
     val clipboardTab = (page as? KeyboardPage.Overlay)?.let {
@@ -514,7 +516,7 @@ fun KeyboardView(
                     }
                 },
                 visuals = CandidateBarVisuals(
-                    backgroundColor = Color.Transparent,
+                    backgroundColor = candidateBarBgColor,
                     textColor = candidateTextColor,
                     dividerColor = dividerColor,
                     accentColor = accentColor,

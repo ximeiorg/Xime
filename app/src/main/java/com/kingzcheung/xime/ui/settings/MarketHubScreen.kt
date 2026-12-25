@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
@@ -51,8 +49,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -343,10 +339,6 @@ private fun SchemesMarketTab(
                                         append("${"%.1f".format(totalBytes / (1024.0 * 1024.0))} MB")
                                     }
                                 },
-                                versions = item.scheme.versions.map { it.version },
-                                selectedVersion = uiState.selectedVersions[item.scheme.id]
-                                    ?: item.scheme.currentVersion,
-                                onSelectVersion = { viewModel.selectVersion(item.scheme.id, it) },
                                 onCardClick = { onNavigateToDetail(item.scheme.id) },
                                 trailing = {
                                     SchemeTrailingButton(
@@ -412,29 +404,18 @@ private fun SchemeTrailingButton(
                 containerColor = MaterialTheme.colorScheme.tertiary,
                 contentColor = MaterialTheme.colorScheme.onTertiary,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(tr(R.string.s_gengxin))
         }
 
-        scheme.id in uiState.downloadedIds -> {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    tr(R.string.s_yianzhuang),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-                item.installedVersion?.let { version ->
-                    Text(
-                        "$version",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-            }
-        }
+        scheme.id in uiState.downloadedIds -> Text(
+            tr(R.string.s_yianzhuang),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
 
         else -> Button(
             onClick = onDownload,
@@ -443,7 +424,7 @@ private fun SchemeTrailingButton(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
@@ -565,10 +546,6 @@ private fun ModelsMarketTab(
                                         append("  ·  $sizeLabel")
                                     }
                                 },
-                                versions = item.model.versions.map { it.version },
-                                selectedVersion = uiState.selectedVersions[item.model.id]
-                                    ?: item.model.versions.firstOrNull()?.version.orEmpty(),
-                                onSelectVersion = { viewModel.selectVersion(item.model.id, it) },
                                 onCardClick = { onNavigateToDetail(item.model.id) },
                                 trailing = {
                                     ModelTrailingButton(
@@ -638,7 +615,7 @@ private fun ModelTrailingButton(
                         containerColor = MaterialTheme.colorScheme.tertiary,
                         contentColor = MaterialTheme.colorScheme.onTertiary,
                     ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -664,7 +641,7 @@ private fun ModelTrailingButton(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
@@ -703,7 +680,13 @@ private fun PluginsMarketTab(
         if (!uiState.isLoading) isRefreshing = false
     }
 
-    val categories = listOf(tr(R.string.s_quanbu)) + uiState.availableCategories
+    // 分类筛选展示本地化名称，选中值仍用 pluginType 原值；按常用分类优先排序
+    val categoryOrder = listOf("tool", "speech", "prediction", "emoji", "clipboard_sync", "backup")
+    val orderedCategories = uiState.availableCategories.sortedBy { type ->
+        categoryOrder.indexOf(type).takeIf { it >= 0 } ?: Int.MAX_VALUE
+    }
+    val categories = listOf(null to tr(R.string.s_quanbu)) +
+        orderedCategories.map { it to pluginCategoryLabel(it) }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -717,10 +700,13 @@ private fun PluginsMarketTab(
         Column(modifier = Modifier.fillMaxSize()) {
             if (categories.size > 1) {
                 CategoryChips(
-                    categories = categories,
-                    selected = uiState.selectedCategory,
+                    categories = categories.map { it.second },
+                    selected = uiState.selectedCategory?.let { c ->
+                        categories.firstOrNull { it.first == c }?.second
+                    },
                     onSelect = { label ->
-                        viewModel.selectCategory(if (label == uiState.selectedCategory) null else label)
+                        val target = categories.firstOrNull { it.second == label }?.first
+                        viewModel.selectCategory(if (target == uiState.selectedCategory) null else target)
                     },
                 )
             }
@@ -789,10 +775,6 @@ private fun PluginsMarketTab(
                                         append(typeLabel)
                                     }
                                 },
-                                versions = item.plugin.versions.map { it.version },
-                                selectedVersion = uiState.selectedVersions[item.plugin.id]
-                                    ?: item.plugin.currentVersion,
-                                onSelectVersion = { viewModel.selectVersion(item.plugin.id, it) },
                                 onCardClick = { onNavigateToDetail(item.plugin.id) },
                                 trailing = {
                                     PluginTrailingButton(
@@ -858,29 +840,18 @@ private fun PluginTrailingButton(
                 containerColor = MaterialTheme.colorScheme.tertiary,
                 contentColor = MaterialTheme.colorScheme.onTertiary,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(tr(R.string.s_gengxin))
         }
 
-        item.installed -> {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    tr(R.string.s_yianzhuang),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-                item.installedVersion?.let { version ->
-                    Text(
-                        "$version",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-            }
-        }
+        item.installed -> Text(
+            tr(R.string.s_yianzhuang),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
 
         else -> Button(
             onClick = onDownload,
@@ -889,7 +860,7 @@ private fun PluginTrailingButton(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
@@ -935,9 +906,6 @@ private fun MarketStoreCard(
     title: String,
     subtitle: String,
     metaLine: String,
-    versions: List<String>,
-    selectedVersion: String,
-    onSelectVersion: (String) -> Unit,
     onCardClick: () -> Unit,
     trailing: @Composable () -> Unit,
     /** 索引 v2 的 manifest.icon 字符图标：非空时优先于分类图标渲染。 */
@@ -955,7 +923,7 @@ private fun MarketStoreCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onCardClick() }
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -985,17 +953,29 @@ private fun MarketStoreCard(
                         )
                     }
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    // 标题完整展示：最多两行，避免被右侧按钮挤压成半句话
                     Text(
                         title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (subtitle.isNotEmpty()) {
+                    // 作者 / 分类 / 大小等元信息放在标题与描述之间
+                    if (metaLine.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
+                        Text(
+                            metaLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = settingsSecondaryColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (subtitle.isNotEmpty()) {
+                        Spacer(Modifier.height(if (metaLine.isNotEmpty()) 4.dp else 2.dp))
                         Text(
                             subtitle,
                             style = MaterialTheme.typography.bodySmall,
@@ -1005,104 +985,8 @@ private fun MarketStoreCard(
                         )
                     }
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 trailing()
-            }
-
-            if (metaLine.isNotEmpty() || versions.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (metaLine.isNotEmpty()) {
-                        Text(
-                            metaLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = settingsSecondaryColor(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (versions.isNotEmpty()) {
-                        MarketVersionSelector(
-                            versions = versions,
-                            selectedVersion = selectedVersion,
-                            onSelectVersion = onSelectVersion,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 版本选择：单版本直接展示文本，多版本提供下拉。 */
-@Composable
-private fun MarketVersionSelector(
-    versions: List<String>,
-    selectedVersion: String,
-    onSelectVersion: (String) -> Unit,
-) {
-    if (versions.size <= 1) {
-        Text(
-            "${versions.firstOrNull().orEmpty()}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline,
-        )
-        return
-    }
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-            modifier = Modifier.height(IntrinsicSize.Min),
-        ) {
-            Text(
-                tr(R.string.s_banben_2, selectedVersion.ifEmpty { versions.first() }),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Icon(
-                Icons.Default.ArrowDropDown,
-                contentDescription = tr(R.string.s_xuanzebanben),
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            versions.forEach { v ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "$v",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (v == selectedVersion.ifEmpty { versions.first() }) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = tr(R.string.s_dangqian),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        onSelectVersion(v)
-                        expanded = false
-                    },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                )
             }
         }
     }
@@ -2564,10 +2448,6 @@ private fun LayoutsMarketTab(
                                         append(tr(R.string.s_yougengxin))
                                     }
                                 },
-                                versions = layout.versions.map { it.version },
-                                selectedVersion = uiState.selectedVersions[layout.id]
-                                    ?: layout.resolvedVersion()?.version.orEmpty(),
-                                onSelectVersion = { viewModel.selectVersion(layout.id, it) },
                                 onCardClick = { onNavigateToDetail(layout.id) },
                                 trailing = {
                                     LayoutTrailingButton(

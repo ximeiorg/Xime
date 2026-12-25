@@ -58,8 +58,6 @@ object DynamicThemes {
             keyboardBgDark = p.neutral1(900),
             keyBgLight = p.neutral1(0),
             keyBgDark = p.neutral1(800),
-            candidateBarBgLight = p.neutral1(10),
-            candidateBarBgDark = p.neutral1(900),
             keyTextColorLight = p.neutral1(900),
             keyTextColorDark = p.neutral1(100),
             candidateTextColorLight = p.accent1(700),

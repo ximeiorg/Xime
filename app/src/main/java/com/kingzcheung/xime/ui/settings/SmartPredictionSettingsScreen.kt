@@ -430,11 +430,12 @@ private fun PredictionModelCard(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
+            // 长模型名允许换行完整展示，不再被右侧按钮挤成一行省略号
             Text(
                 text = modelInfo.name,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Row(
@@ -471,7 +472,8 @@ private fun PredictionModelCard(
             OutlinedButton(
                 onClick = onSelect,
                 enabled = !isSelected,
-                shape = RoundedCornerShape(50)
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 if (isSelected) {
                     Icon(
@@ -487,7 +489,8 @@ private fun PredictionModelCard(
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
                 onClick = onOpenInStore,
-                shape = RoundedCornerShape(50)
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Icon(
                     Icons.Default.CloudDownload,

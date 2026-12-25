@@ -43,7 +43,11 @@ data class LayoutMarketUiState(
     val appliedVersion: String = "",
 ) {
     val availableTags: List<String>
-        get() = layouts.flatMap { it.layout.tags }.distinct().sorted()
+        get() = layouts.flatMap { it.layout.tags }
+            // 过滤 xime_index 这类仅内部使用的英文技术 tag，避免出现在筛选栏
+            .filterNot { it.matches(Regex("^[a-z0-9_]+$")) }
+            .distinct()
+            .sorted()
 
     val filteredLayouts: List<MarketLayoutItem>
         get() = layouts.filter { item ->

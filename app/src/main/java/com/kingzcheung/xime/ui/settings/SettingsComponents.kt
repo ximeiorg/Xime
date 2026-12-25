@@ -893,7 +893,7 @@ fun KeyboardThemeCard(
                         keyboardBackground = theme.keyboardBackground,
                         isDark = false,
                         fallbackBg = theme.keyboardBgLight,
-                        candidateBarColor = theme.candidateBarBgLight,
+                        candidateBarColor = KeyboardThemes.getCandidateBarBackgroundColor(theme.id, false),
                         accentColor = theme.accentLight,
                         keyColor = globalKeyBgLight,
                         specialKeyColor = theme.specialKeyLight,
@@ -906,7 +906,7 @@ fun KeyboardThemeCard(
                         keyboardBackground = theme.keyboardBackground,
                         isDark = true,
                         fallbackBg = theme.keyboardBgDark,
-                        candidateBarColor = theme.candidateBarBgDark,
+                        candidateBarColor = KeyboardThemes.getCandidateBarBackgroundColor(theme.id, true),
                         accentColor = theme.accentDark,
                         keyColor = globalKeyBgDark,
                         specialKeyColor = theme.specialKeyDark,
@@ -968,6 +968,7 @@ private fun ThemeHalfPreview(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(12.dp)
+                    .background(candidateBarColor)
                     .padding(horizontal = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
