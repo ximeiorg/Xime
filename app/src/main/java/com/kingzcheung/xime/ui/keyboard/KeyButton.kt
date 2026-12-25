@@ -989,7 +989,8 @@ fun SwipeableKeyButton(
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.End,
                             maxLines = 1,
-                            lineHeight = 1.sp
+                            lineHeight = 1.sp,
+                            fontFamily = keyLabelFontFamily
                         )
                     }
 

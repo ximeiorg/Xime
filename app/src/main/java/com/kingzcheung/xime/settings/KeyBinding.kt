@@ -65,6 +65,7 @@ internal val KEY_COLOR_TOKENS: Set<String> = setOf(
  * @param textColor 该键文字/图标颜色；null = 不指定，按背景亮度自动选择
  * @param textColorDark 暗色模式下的该键文字/图标颜色；null = 沿用 [textColor]
  * @param sound 该键按下时的音效：内置名 / `none` / 相对 rime/ 的文件路径；null = 沿用旧的内置兜底
+ * @param icon 键面图标：相对 rime/ 的 SVG/PNG/WebP 资源路径；null = 沿用内置图标
  */
 class KeyBinding(
     val tap: KeyAction? = null,
@@ -81,6 +82,7 @@ class KeyBinding(
     val textColor: KeyColor? = null,
     val textColorDark: KeyColor? = null,
     val sound: String? = null,
+    val icon: String? = null,
 )
 
 /** 只写了外观/声音字段（corner_radius / background / text_color / sound 等）的覆盖。 */
@@ -89,7 +91,7 @@ internal fun KeyBinding.isStyleOnlyOverride(): Boolean =
         swipeUp == null && swipeDown == null && swipeLeft == null && swipeRight == null &&
         width == null &&
         (cornerRadius != null || background != null || backgroundDark != null ||
-            textColor != null || textColorDark != null || sound != null)
+            textColor != null || textColorDark != null || sound != null || icon != null)
 
 /**
  * 合并按键配置：
@@ -116,6 +118,7 @@ internal fun mergeKeyBinding(base: KeyBinding?, override: KeyBinding): KeyBindin
         textColor = override.textColor ?: base.textColor,
         textColorDark = override.textColorDark ?: base.textColorDark,
         sound = override.sound ?: base.sound,
+        icon = override.icon ?: base.icon,
     )
 }
 

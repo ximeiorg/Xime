@@ -47,6 +47,7 @@ import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 import com.kingzcheung.xime.keyboard.isBuiltinToolbarButtonAvailable
 import com.kingzcheung.xime.ui.keyboard.ToolbarButtonIcon
 import com.kingzcheung.xime.ui.keyboard.WIDE_CONTAINER_WIDTH
+import com.kingzcheung.xime.ui.keyboard.rememberCandidateBarIconsConfig
 
 @Composable
 fun ToolbarCustomizeView(
@@ -60,9 +61,11 @@ fun ToolbarCustomizeView(
     onUpdateToolbarButtons: ((List<String>) -> Unit)?,
     onDismiss: () -> Unit,
     bottomPaddingDp: Int = 0,
+    isDarkTheme: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val candidateBarIcons = rememberCandidateBarIconsConfig()
     // 与候选栏显示同一口径：关掉语音转文本、未装手写模型时，定制列表里也不该出现
     val builtinButtons = ToolbarButton.entries
         .filter {
@@ -144,6 +147,7 @@ fun ToolbarCustomizeView(
                 val previewButtons = toolbarButtons.mapNotNull { itemById[it] }
                 if (previewButtons.isNotEmpty()) {
                     previewButtons.forEach { button ->
+                        val previewTint = keyTextColor.copy(0.6f)
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 3.dp)
@@ -154,8 +158,10 @@ fun ToolbarCustomizeView(
                         ) {
                             ToolbarButtonIcon(
                                 item = button,
-                                tint = keyTextColor.copy(0.6f),
+                                tint = previewTint,
                                 modifier = Modifier.size(18.dp),
+                                overrideIconSrc = candidateBarIcons.toolbarIconFor(button.id, isDarkTheme),
+                                overrideIconTint = previewTint.takeIf { candidateBarIcons.toolbarIconTint == true },
                             )
                         }
                     }
@@ -187,6 +193,11 @@ fun ToolbarCustomizeView(
                             isEnabled = button.id in enabledIds,
                             keyTextColor = keyTextColor,
                             accentColor = accentColor,
+                            customIconSrc = candidateBarIcons.toolbarIconFor(button.id, isDarkTheme),
+                            customIconTint = (if (button.id in enabledIds) accentColor
+                                else keyTextColor.copy(alpha = 0.8f)).takeIf {
+                                candidateBarIcons.toolbarIconTint == true
+                            },
                             onToggle = { toggleButton(button) },
                         )
                     }
@@ -209,6 +220,11 @@ fun ToolbarCustomizeView(
                                     isEnabled = button.id in enabledIds,
                                     keyTextColor = keyTextColor,
                                     accentColor = accentColor,
+                                    customIconSrc = candidateBarIcons.toolbarIconFor(button.id, isDarkTheme),
+                                    customIconTint = (if (button.id in enabledIds) accentColor
+                                        else keyTextColor.copy(alpha = 0.8f)).takeIf {
+                                        candidateBarIcons.toolbarIconTint == true
+                                    },
                                     modifier = Modifier.weight(1f),
                                     onToggle = { toggleButton(button) },
                                 )
@@ -252,9 +268,12 @@ private fun ToolbarToggleItem(
     isEnabled: Boolean,
     keyTextColor: Color,
     accentColor: Color,
+    customIconSrc: String? = null,
+    customIconTint: Color? = null,
     modifier: Modifier = Modifier,
     onToggle: () -> Unit
 ) {
+    val iconTint = if (isEnabled) accentColor else keyTextColor.copy(alpha = 0.8f)
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -280,8 +299,10 @@ private fun ToolbarToggleItem(
         ) {
             ToolbarButtonIcon(
                 item = button,
-                tint = if (isEnabled) accentColor else keyTextColor.copy(alpha = 0.8f),
+                tint = iconTint,
                 modifier = Modifier.size(22.dp),
+                overrideIconSrc = customIconSrc,
+                overrideIconTint = customIconTint,
             )
         }
         Text(

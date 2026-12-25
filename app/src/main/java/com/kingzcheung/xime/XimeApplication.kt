@@ -29,6 +29,8 @@ class XimeApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            // Coil 2 需显式注册 SvgDecoder，候选栏自定义图标/插件图标等外置 SVG 才能解码
+            .components { add(coil.decode.SvgDecoder.Factory()) }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizeBytes(16 * 1024 * 1024)
