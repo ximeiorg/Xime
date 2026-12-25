@@ -1833,6 +1833,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         val selectedTextCol = com.kingzcheung.xime.ui.theme.KeyboardThemes.getCandidateSelectedTextColor(state.themeId, isDark)
                         val keyboardBgColor = cardBg
                         val rootTheme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(state.themeId)
+                        // 紧凑/浮空候选栏：显式配置了候选栏底色时覆盖卡片底色，未配置时保持原 cardBg
+                        val compactCandBg = com.kingzcheung.xime.ui.theme.KeyboardThemes
+                            .getCandidateBarBackgroundColor(state.themeId, isDark)
+                            .takeIf { it.alpha > 0f } ?: cardBg
                         if (state.isCompact && (cand.candidates.isNotEmpty() || cand.isShowingRecentClipboard || cand.inputText.isNotEmpty())) {
                             HardwareKeyboardCandidateBar(
                                 inputText = cand.inputText,
@@ -1854,7 +1858,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 cursorY = state.cursorY,
                                 cursorVisible = state.cursorVisible,
                                 highlightIndex = highlightIndex.intValue,
-                                cardBackgroundColor = cardBg,
+                                cardBackgroundColor = compactCandBg,
                                 candidateTextColor = candidateTextCol,
                                 activeColor = accentCol,
                                 selectedTextColor = selectedTextCol,

@@ -161,6 +161,34 @@ class StyleColorSchemeSerializerTest {
     }
 
     @Test
+    fun `color_schemes 的 candidate_bar_bg_color 及暗色可解析并合并`() {
+        val config = yaml.decodeFromString(
+            XimeConfig.serializer(),
+            "color_schemes:\n" +
+                "  pink:\n" +
+                "    name: \"樱花粉\"\n" +
+                "    primary_color: 0xD81B60\n" +
+                "    candidate_bar_bg_color: 0xDB9A9A\n" +
+                "    candidate_bar_bg_color_dark: 0x3A2222\n"
+        )
+        val entry = config.colorSchemes?.get("pink")
+        assertEquals(0xDB9A9AL, entry?.candidateBarBgColor)
+        assertEquals(0x3A2222L, entry?.candidateBarBgColorDark)
+
+        val default = mapOf(
+            "pink" to ColorSchemeEntry(
+                name = "樱花粉",
+                candidateBarBgColor = 0xDB9A9A,
+                candidateBarBgColorDark = 0x3A2222,
+            )
+        )
+        val custom = mapOf("pink" to ColorSchemeEntry(name = "樱花粉（改）"))
+        val merged = KeysConfigHelper.mergeColorSchemesForTest(default, custom)
+        assertEquals(0xDB9A9AL, merged?.get("pink")?.candidateBarBgColor)
+        assertEquals(0x3A2222L, merged?.get("pink")?.candidateBarBgColorDark)
+    }
+
+    @Test
     fun `mergeColorSchemes 显式纯黑主色不被当作未配置`() {
         val default = mapOf("mono" to ColorSchemeEntry(name = "墨黑", primaryColor = 0xE65100))
         val custom = mapOf("mono" to ColorSchemeEntry(primaryColor = 0x000000))

@@ -105,6 +105,31 @@ class KeyboardConfigFallbackTest {
         assertNull(partial?.keyBgColor)
     }
 
+    @Test
+    fun `colors 解析候选栏底色及暗色变体并逐字段回退`() {
+        val builtIn = KeysConfigHelper.parseKeyboardColorsYamlText(
+            "keyboard:\n  colors:\n" +
+                "    candidate_bar_bg_color: \"0xE3E4E8\"\n" +
+                "    candidate_bar_bg_color_dark: \"0x202020\"\n"
+        )
+        assertEquals(0xE3E4E8L, builtIn?.candidateBarBgColor)
+        assertEquals(0x202020L, builtIn?.candidateBarBgColorDark)
+
+        val custom = KeysConfigHelper.parseKeyboardColorsYamlText(
+            "keyboard:\n  colors:\n    candidate_bar_bg_color: \"0xDB9A9A\"\n"
+        )
+        val merged = KeysConfigHelper.mergeColorsConfigs(custom, builtIn)
+        assertEquals(0xDB9A9AL, merged.candidateBarBgColor)
+        assertEquals(0x202020L, merged.candidateBarBgColorDark)
+    }
+
+    @Test
+    fun `colors 未配置候选栏底色时默认 null 即透明`() {
+        val merged = KeysConfigHelper.mergeColorsConfigs(null, null)
+        assertNull(merged.candidateBarBgColor)
+        assertNull(merged.candidateBarBgColorDark)
+    }
+
     // ── shadow ──
 
     @Test

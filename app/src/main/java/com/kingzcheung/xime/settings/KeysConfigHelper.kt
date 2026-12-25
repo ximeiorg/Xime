@@ -231,6 +231,9 @@ data class KeyboardColorsConfig(
     val keyBgColorDark: Long = 0x4A4A4A,
     val specialKeyBgColor: Long? = null,
     val specialKeyBgColorDark: Long? = null,
+    /** 候选栏底色；null 表示未配置（默认透明，透出键盘背景）。 */
+    val candidateBarBgColor: Long? = null,
+    val candidateBarBgColorDark: Long? = null,
     val keyTextColor: Long = 0x202124,
     val keyTextColorDark: Long = 0xE8EAED,
     val candidateTextColor: Long = 0x1A73E8,
@@ -538,6 +541,8 @@ data class ColorSchemeEntry(
     val specialKeyBgColorDark: Long? = null,
     @SerialName("candidate_bar_bg_color")
     val candidateBarBgColor: Long? = null,
+    @SerialName("candidate_bar_bg_color_dark")
+    val candidateBarBgColorDark: Long? = null,
     @SerialName("key_text_color")
     val keyTextColor: Long? = null,
     @SerialName("key_text_color_dark")
@@ -690,6 +695,8 @@ internal data class KeyboardColorsPartial(
     val keyBgColorDark: Long? = null,
     val specialKeyBgColor: Long? = null,
     val specialKeyBgColorDark: Long? = null,
+    val candidateBarBgColor: Long? = null,
+    val candidateBarBgColorDark: Long? = null,
     val keyTextColor: Long? = null,
     val keyTextColorDark: Long? = null,
     val candidateTextColor: Long? = null,
@@ -1445,6 +1452,8 @@ object KeysConfigHelper {
             keyBgColorDark = tiered(custom?.keyBgColorDark, builtIn?.keyBgColorDark, 0x4A4A4A),
             specialKeyBgColor = tiered(custom?.specialKeyBgColor, builtIn?.specialKeyBgColor, null),
             specialKeyBgColorDark = tiered(custom?.specialKeyBgColorDark, builtIn?.specialKeyBgColorDark, null),
+            candidateBarBgColor = tiered(custom?.candidateBarBgColor, builtIn?.candidateBarBgColor, null),
+            candidateBarBgColorDark = tiered(custom?.candidateBarBgColorDark, builtIn?.candidateBarBgColorDark, null),
             keyTextColor = tiered(custom?.keyTextColor, builtIn?.keyTextColor, 0x202124),
             keyTextColorDark = tiered(custom?.keyTextColorDark, builtIn?.keyTextColorDark, 0xE8EAED),
             candidateTextColor = tiered(custom?.candidateTextColor, builtIn?.candidateTextColor, 0x1A73E8),
@@ -1461,6 +1470,8 @@ object KeysConfigHelper {
             var kBgDark: Long? = null
             var spKeyBg: Long? = null
             var spKeyBgDark: Long? = null
+            var candBarBg: Long? = null
+            var candBarBgDark: Long? = null
             var kTxt: Long? = null
             var kTxtDark: Long? = null
             var candTxt: Long? = null
@@ -1474,6 +1485,8 @@ object KeysConfigHelper {
                     "key_bg_color_dark" -> kBgDark = hex
                     "special_key_bg_color" -> spKeyBg = hex
                     "special_key_bg_color_dark" -> spKeyBgDark = hex
+                    "candidate_bar_bg_color" -> candBarBg = hex
+                    "candidate_bar_bg_color_dark" -> candBarBgDark = hex
                     "key_text_color" -> kTxt = hex
                     "key_text_color_dark" -> kTxtDark = hex
                     "candidate_text_color" -> candTxt = hex
@@ -1485,6 +1498,8 @@ object KeysConfigHelper {
                 keyBgColorDark = kBgDark,
                 specialKeyBgColor = spKeyBg,
                 specialKeyBgColorDark = spKeyBgDark,
+                candidateBarBgColor = candBarBg,
+                candidateBarBgColorDark = candBarBgDark,
                 keyTextColor = kTxt,
                 keyTextColorDark = kTxtDark,
                 candidateTextColor = candTxt,
@@ -2499,6 +2514,7 @@ object KeysConfigHelper {
                 specialKeyBgColor = customEntry.specialKeyBgColor ?: base.specialKeyBgColor,
                 specialKeyBgColorDark = customEntry.specialKeyBgColorDark ?: base.specialKeyBgColorDark,
                 candidateBarBgColor = customEntry.candidateBarBgColor ?: base.candidateBarBgColor,
+                candidateBarBgColorDark = customEntry.candidateBarBgColorDark ?: base.candidateBarBgColorDark,
                 keyTextColor = customEntry.keyTextColor ?: base.keyTextColor,
                 keyTextColorDark = customEntry.keyTextColorDark ?: base.keyTextColorDark,
                 candidateTextColor = customEntry.candidateTextColor ?: base.candidateTextColor,
