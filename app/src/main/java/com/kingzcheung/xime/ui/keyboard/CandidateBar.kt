@@ -158,7 +158,8 @@ fun CandidateBar(
     val iconButtonContainer = iconButtonBase.copy(
         alpha = iconButtonBase.alpha.coerceAtMost(0.5f)
     )
-    val iconButtonTint = MaterialTheme.colorScheme.onSurfaceVariant
+    // 工具栏/收起键盘图标跟随键盘主题的候选文字色（原先用 Material 中性灰，不随主题变化）
+    val iconButtonTint = visuals.textColor
     val showComments = SettingsPreferences.showCandidateComments(context)
     val inputTextLocation = SettingsPreferences.getInputTextLocation(context)
     val showInputBoxStyle = inputTextLocation == SettingsPreferences.INPUT_TEXT_INPUT_BOX
