@@ -92,9 +92,6 @@ jobs:
       - name: Build Release APKs (Signed)
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Build Plugin XIPKs (Unsigned)
-        run: bash scripts/build-plugins.sh
-
       - name: Verify APK signatures
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
@@ -107,20 +104,13 @@ jobs:
         id: get_version
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
 
-      - name: Find APKs and plugin XIPKs
+      - name: Find APKs
         id: find_apks
         run: |
           MAIN_APKS=$(find app/build/outputs/apk/release -name "Xime-*.apk" -type f | sort | tr '\n' ',' | sed 's/,$//')
-          PLUGIN_XIPKS=$(find build/plugin-release -name "*.xipk" -type f | sort | tr '\n' ',' | sed 's/,$//')
-
           echo "main_apks=$MAIN_APKS" >> $GITHUB_OUTPUT
-          echo "plugin_xipks=$PLUGIN_XIPKS" >> $GITHUB_OUTPUT
-
           if [ -z "$MAIN_APKS" ]; then
             echo "::warning::No main app APKs found!"
-          fi
-          if [ -z "$PLUGIN_XIPKS" ]; then
-            echo "::warning::No plugin XIPKs found!"
           fi
 
       - name: Create Release
@@ -128,17 +118,46 @@ jobs:
         with:
           name: Xime ${{ steps.get_version.outputs.VERSION }}
           generate_release_notes: false
-          files: |
-            ${{ steps.find_apks.outputs.main_apks }}
-            ${{ steps.find_apks.outputs.plugin_xipks }}
+          files: ${{ steps.find_apks.outputs.main_apks }}
           overwrite: true
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # xipm CLI 多平台构建：与 APK 构建并行，产物先存 artifact，
-  # 再由 publish-xipm 在 Release 创建后追加（避免两 job 同时建 Release 的竞态）
+  # 插件 xipk 独立构建（与 APK 构建完全解耦，不产出任何 APK）
+  build-plugins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.100.1
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/xime-plugin/target
+          key: cargo-xipk-${{ runner.os }}-${{ hashFiles('tools/xime-plugin/Cargo.lock') }}
+          restore-keys: |
+            cargo-xipk-${{ runner.os }}-
+
+      - name: Build Plugin XIPKs (Unsigned)
+        run: bash scripts/build-plugins.sh
+
+      - name: Upload plugin XIPK artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-xipks
+          path: build/plugin-release/*.xipk
+          if-no-files-found: error
+
+  # xipm CLI 多平台构建：与插件 xipk 并行，产物先存 artifact，
+  # 再由 publish-plugins 归到独立的插件 Release
   build-xipm:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -227,26 +246,53 @@ jobs:
           path: xipm-*
           if-no-files-found: error
 
-  # 将各平台 xipm 二进制追加到 Release（等 APK job 创建完 Release）。
-  # 单个平台构建失败不阻塞发布：publish 条件只要求 APK job 成功，
-  # 已成功的平台照常上架（失败平台在下一次 tag 补齐）。
-  publish-xipm:
+  # 将 xipk 与 xipm 工具一起发布到独立的插件 prerelease：
+  # tag 使用 plugins-<version>，不加 v 前缀，避免被 F-Droid 的 vX.Y.Z tag 规则匹配；
+  # prerelease 不会抢占主 APK Release 的 Latest。
+  publish-plugins:
     runs-on: ubuntu-latest
-    needs: [build, build-xipm]
+    needs: [build-plugins, build-xipm]
     if: >-
       always() && !cancelled() &&
-      needs.build.result == 'success'
+      needs.build-plugins.result == 'success'
     steps:
+      - name: Download plugin XIPK artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: plugin-xipks
+          path: plugin-release
+
       - name: Download xipm artifacts
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           pattern: xipm-*
           merge-multiple: true
           path: xipm-dist
 
-      - name: Attach xipm binaries to release
+      - name: Resolve plugin release tag
+        id: plugin_release
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "tag=plugins-${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "name=Xime Plugins ${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create plugin release
         uses: softprops/action-gh-release@v3
         with:
-          files: xipm-dist/*
+          tag_name: ${{ steps.plugin_release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.plugin_release.outputs.name }}
+          body: |
+            Xime 插件包（`.xipk`）与插件开发工具 `xipm`。
+
+            主程序 APK 请下载对应的 `v*.*.*` Release；插件也可在主应用「设置 → 扩展商店」中安装。
+          generate_release_notes: false
+          files: |
+            plugin-release/*.xipk
+            xipm-dist/*
+          overwrite: true
+          draft: false
+          prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
