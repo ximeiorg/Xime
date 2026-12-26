@@ -886,6 +886,11 @@
     <string name="s_xitongneizhibuju">系統內建佈局</string>
     <string name="s_bujushichang">佈局市場</string>
     <string name="s_qushangdiangengduobuju">從擴展商店下載更多佈局</string>
+    <string name="s_buju_daoru">匯入佈局</string>
+    <string name="s_congwenjiandaorubuju">從檔案匯入佈局</string>
+    <string name="s_buju_daoru_jianjie">從檔案選擇 .xly 佈局包或 xime.custom.yaml</string>
+    <string name="s_buju_daoru_geshi">請選擇 .xly 佈局包或 xime.custom.yaml</string>
+    <string name="s_buju_daoruchenggong">佈局包已匯入，可在佈局管理中套用</string>
     <string name="s_zanweiqiyongrenhefangan">暫未啟用任何方案</string>
     <string name="s_tianjiashurufanganhou_xuyaodia_7ee14">新增輸入方案後，需要點擊一次「部署方案」進行部署</string>
     <string name="s_meiyouqitakeyongfangan">沒有其他可用方案</string>

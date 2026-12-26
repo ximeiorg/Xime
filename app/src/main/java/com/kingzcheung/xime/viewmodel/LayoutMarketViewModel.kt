@@ -5,9 +5,13 @@ import com.kingzcheung.xime.R
 import com.kingzcheung.xime.i18n.tr
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.BuildConfig
+import com.kingzcheung.xime.data.InstalledItemStore
+import com.kingzcheung.xime.settings.ImportKind
+import com.kingzcheung.xime.settings.ImportManager
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.LayoutStore
 import com.kingzcheung.xime.settings.MarketUpdateChecker
@@ -238,7 +242,10 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
             return
         }
         val layoutName = _uiState.value.layouts.firstOrNull { it.layout.id == layoutId }
-            ?.layout?.name?.ifBlank { layoutId } ?: layoutId
+            ?.layout?.name?.ifBlank { null }
+            ?: InstalledItemStore.get(context, InstalledItemStore.KIND_LAYOUT, layoutId)
+                ?.name?.ifBlank { null }
+            ?: layoutId
         viewModelScope.launch {
             _uiState.update { it.copy(installingId = layoutId) }
             val result = XimeIndexSource.applyDownloadedLayout(context, layoutId)
@@ -295,6 +302,85 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
             }
         }
     }
+
+    /** 刷新本页状态：重载键盘配置、当前应用布局与已下载/导入布局。 */
+    fun refreshLocalState() {
+        reloadKeyboardConfig()
+        refreshAppliedState()
+        viewModelScope.launch {
+            val downloaded = withContext(Dispatchers.IO) {
+                MarketVersionStore.getAllLayoutVersions(context)
+                    .filterKeys { LayoutStore.isDownloaded(context, it) }
+            }
+            _uiState.update { it.copy(downloadedVersions = downloaded) }
+        }
+    }
+
+    /** 从文件导入布局：.xly 存入布局市场同款本地仓库，单文件 xime.custom.yaml 直接写入 rime。 */
+    fun importLayout(uri: Uri) {
+        viewModelScope.launch {
+            val name = queryDisplayName(uri)?.let { SchemaManager.sanitizeDisplayName(it) }
+            val isLayoutPackage = name != null && SchemaManager.isLayoutPackage(name)
+            val isCustomConfig = name != null && name.equals("xime.custom.yaml", ignoreCase = true)
+            if (name != null && !isLayoutPackage && !isCustomConfig) {
+                showToast(tr(R.string.s_buju_daoru_geshi))
+                return@launch
+            }
+            when (val result = ImportManager.import(context, uri)) {
+                is ImportManager.ImportResult.Content -> {
+                    when {
+                        result.success && result.kind == ImportKind.LAYOUT_PACKAGE -> {
+                            val downloaded = withContext(Dispatchers.IO) {
+                                MarketVersionStore.getAllLayoutVersions(context)
+                                    .filterKeys { LayoutStore.isDownloaded(context, it) }
+                            }
+                            _uiState.update {
+                                it.copy(
+                                    downloadedVersions = downloaded,
+                                    toastMessage = result.message ?: tr(R.string.s_buju_daoruchenggong),
+                                )
+                            }
+                        }
+                        result.success && result.kind == ImportKind.CONFIG -> {
+                            reloadKeyboardConfig()
+                            refreshAppliedState()
+                            _uiState.update {
+                                it.copy(toastMessage = result.message ?: tr(R.string.s_daoru_peizhi_tishi))
+                            }
+                        }
+                        else -> _uiState.update {
+                            it.copy(
+                                toastMessage = result.message ?: if (result.success) {
+                                    tr(R.string.s_daoruchenggong)
+                                } else {
+                                    tr(R.string.s_daorushibai)
+                                }
+                            )
+                        }
+                    }
+                }
+                is ImportManager.ImportResult.Plugin -> _uiState.update {
+                    it.copy(toastMessage = tr(R.string.s_chajian_anzhuangchenggong, result.pluginInfo?.name))
+                }
+                is ImportManager.ImportResult.Failed -> _uiState.update {
+                    it.copy(toastMessage = tr(R.string.s_daorushibai_2, result.reason))
+                }
+                is ImportManager.ImportResult.Unsupported -> _uiState.update {
+                    it.copy(toastMessage = tr(R.string.s_buzhichidewenjianleixing))
+                }
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = try {
+        context.contentResolver.query(
+            uri,
+            arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    } catch (_: Exception) {
+        null
+    } ?: uri.lastPathSegment
 
     /** 重载键盘配置并通知主题刷新（同进程，configVersion 驱动键盘重组）。 */
     private fun reloadKeyboardConfig() {

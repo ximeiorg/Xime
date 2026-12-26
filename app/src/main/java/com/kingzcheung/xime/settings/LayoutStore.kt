@@ -9,9 +9,16 @@ import java.nio.file.StandardCopyOption
 object LayoutStore {
     private const val DIR_NAME = "layout_market"
     private const val PACKAGE_NAME = "package.xly"
+    const val LOCAL_PREFIX = "local_"
+    const val LOCAL_VERSION = "本地"
 
     private fun safeId(id: String): String =
         id.replace(Regex("[^A-Za-z0-9._-]"), "_").let { if (it == "." || it == "..") "_" else it }
+
+    fun isLocal(layoutId: String): Boolean = layoutId.startsWith(LOCAL_PREFIX)
+
+    fun localLayoutId(hash: String): String =
+        LOCAL_PREFIX + hash.trim().lowercase().take(12)
 
     fun layoutDir(context: Context, layoutId: String): File =
         File(File(context.filesDir, DIR_NAME), safeId(layoutId))

@@ -530,7 +530,7 @@
     <string name="s_yinxiao_shichangguoda">音效时长超过 2 秒，未导入</string>
     <string name="s_yinxiao_wufajiexi">音效文件无法解析，未导入</string>
     <string name="s_yinxiao_chaoguo_shangxian">音效数量或总大小超过限制（最多 48 个、总计 2MB）</string>
-    <string name="s_buju_daoruchenggong">布局已导入，重新部署后生效</string>
+    <string name="s_buju_daoruchenggong">布局包已导入，可在布局管理中应用</string>
     <string name="s_buju_daorushibai">布局包无效或无法解析</string>
     <string name="s_daoru_yufa_moxing_tishi">语法模型已导入，请回手机点「部署」</string>
     <string name="s_daoruciku_tiaoshu">%1$s 条</string>
@@ -897,6 +897,10 @@
     <string name="s_xitongneizhibuju">系统内置布局</string>
     <string name="s_bujushichang">布局市场</string>
     <string name="s_qushangdiangengduobuju">从扩展商店下载更多布局</string>
+    <string name="s_buju_daoru">导入布局</string>
+    <string name="s_congwenjiandaorubuju">从文件导入布局</string>
+    <string name="s_buju_daoru_jianjie">从文件选择 .xly 布局包或 xime.custom.yaml</string>
+    <string name="s_buju_daoru_geshi">请选择 .xly 布局包或 xime.custom.yaml</string>
     <string name="s_zanweiqiyongrenhefangan">暂未启用任何方案</string>
     <string name="s_tianjiashurufanganhou_xuyaodia_7ee14">添加输入方案后，需要点击一次「部署方案」进行部署</string>
     <string name="s_meiyouqitakeyongfangan">没有其他可用方案</string>
@@ -1074,7 +1078,7 @@
     <string name="s_quebaoshebeiheshoujizaitongyig_1690a">确保设备和手机在同一个 WiFi 网络下</string>
     <string name="s_erweima">二维码</string>
     <string name="s_diannaoliulanqidakaishangfangw_0b91b">电脑浏览器打开上方网址，或在手机浏览器输入</string>
-    <string name="s_tuozhuaishurufanganhuochajianw_5164d">拖拽输入方案或插件文件到页面上传</string>
+    <string name="s_tuozhuaishurufanganhuochajianw_5164d">拖拽输入方案、插件或布局文件到页面上传</string>
     <string name="s_tuozhuaishurucikuwenjian">拖拽词库文件（.scel/.bdict/.bin/.dict/.txt）到页面上传</string>
     <string name="s_yidaoru_2">已导入 (%1$s)</string>
     <string name="s_dongtaipeise">动态配色</string>
