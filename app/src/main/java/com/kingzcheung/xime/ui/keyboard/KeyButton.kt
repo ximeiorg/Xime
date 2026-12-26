@@ -303,21 +303,7 @@ fun KeyButton(
     // 只有玻璃态才禁用投影：半透明键帽上叠投影会透成一圈脏边。
     // 不能按「颜色是否半透明」判断——暗色主题的键帽本来就是 0x60FFFFFF。
     val drawShadow = shadowEnabled && !glassKeysEnabled()
-    val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (drawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val shadowModifier = keyCapShadowModifier(drawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
     val keyCornerRadius = LocalKeyCornerRadius.current
     val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
     
@@ -639,21 +625,7 @@ fun SwipeableKeyButton(
     // 只有玻璃态才禁用投影：半透明键帽上叠投影会透成一圈脏边。
     // 不能按「颜色是否半透明」判断——暗色主题的键帽本来就是 0x60FFFFFF。
     val drawShadow = shadowEnabled && !glassKeysEnabled()
-    val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (drawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val shadowModifier = keyCapShadowModifier(drawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
     val keyCornerRadius = LocalKeyCornerRadius.current
     val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
     // 玻璃键帽（key.alpha < 100）才需要换按压反馈方式，见 glassFillPressed
@@ -1249,21 +1221,7 @@ fun IconKeyButton(
     // 只有玻璃态才禁用投影：半透明键帽上叠投影会透成一圈脏边。
     // 不能按「颜色是否半透明」判断——暗色主题的键帽本来就是 0x60FFFFFF。
     val drawShadow = shadowEnabled && !glassKeysEnabled()
-    val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (drawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val shadowModifier = keyCapShadowModifier(drawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
     val keyCornerRadius = LocalKeyCornerRadius.current
     val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
     
@@ -1442,21 +1400,7 @@ fun SwipeableIconKeyButton(
     // 只有玻璃态才禁用投影：半透明键帽上叠投影会透成一圈脏边。
     // 不能按「颜色是否半透明」判断——暗色主题的键帽本来就是 0x60FFFFFF。
     val drawShadow = shadowEnabled && !glassKeysEnabled()
-    val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (drawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val shadowModifier = keyCapShadowModifier(drawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
     val keyCornerRadius = LocalKeyCornerRadius.current
     val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
     
@@ -1920,21 +1864,7 @@ fun SwipeableKeyButtonLandscape(
     // 只有玻璃态才禁用投影：半透明键帽上叠投影会透成一圈脏边。
     // 不能按「颜色是否半透明」判断——暗色主题的键帽本来就是 0x60FFFFFF。
     val drawShadow = shadowEnabled && !glassKeysEnabled()
-    val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (drawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val shadowModifier = keyCapShadowModifier(drawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
     val keyCornerRadius = LocalKeyCornerRadius.current
     val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
 

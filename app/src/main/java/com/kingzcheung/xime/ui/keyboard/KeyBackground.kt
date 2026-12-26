@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
@@ -9,15 +10,22 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.theme.openThemeImageStream
 import kotlin.math.roundToInt
 
@@ -97,14 +105,141 @@ internal fun parseNinePatchInfo(
     )
 }
 
-/** 已解码的键帽九宫格背景图。 */
+/** 已解码的键帽九宫格背景图；[fillMask] 为边框内部填充区，[shadowMask] 为键帽完整轮廓。 */
 internal data class KeyBackgroundImage(
     val bitmap: ImageBitmap,
     val ninePatch: NinePatchInfo,
+    val fillMask: ImageBitmap?,
+    val shadowMask: ImageBitmap?,
 )
+
+private const val KEY_FILL_ALPHA_BARRIER = 64
+private const val KEY_FILL_MIN_RATIO = 0.05f
+
+/**
+ * 计算被不透明边框包围的内部填充区蒙版（纯函数）。
+ * 从内容区边缘对 alpha < [KEY_FILL_ALPHA_BARRIER] 的像素做连通扩散，未到达的透明区即键帽内部；
+ * 无封闭边框（如图片本身不透明或仅有开放线条）或内部过小时返回空蒙版，调用方回退纯色铺满。
+ */
+internal fun computeKeyFillMask(
+    width: Int,
+    height: Int,
+    border: Int,
+    alphaAt: (x: Int, y: Int) -> Int,
+): BooleanArray {
+    val mask = BooleanArray(width * height)
+    val inset = border.coerceIn(0, minOf(width, height) - 1)
+    val left = inset
+    val right = width - 1 - inset
+    val top = inset
+    val bottom = height - 1 - inset
+    if (right <= left || bottom <= top) return mask
+    val reachable = BooleanArray(width * height)
+    val queue = IntArray(width * height)
+    var head = 0
+    var tail = 0
+    fun isFillable(x: Int, y: Int) = alphaAt(x, y) < KEY_FILL_ALPHA_BARRIER
+    fun push(x: Int, y: Int) {
+        val index = y * width + x
+        if (!reachable[index] && isFillable(x, y)) {
+            reachable[index] = true
+            queue[tail++] = index
+        }
+    }
+    for (x in left..right) {
+        push(x, top)
+        push(x, bottom)
+    }
+    for (y in top..bottom) {
+        push(left, y)
+        push(right, y)
+    }
+    while (head < tail) {
+        val index = queue[head++]
+        val x = index % width
+        val y = index / width
+        if (x > left) push(x - 1, y)
+        if (x < right) push(x + 1, y)
+        if (y > top) push(x, y - 1)
+        if (y < bottom) push(x, y + 1)
+    }
+    var interior = 0
+    for (y in top..bottom) {
+        for (x in left..right) {
+            val index = y * width + x
+            if (!reachable[index] && isFillable(x, y)) {
+                mask[index] = true
+                interior++
+            }
+        }
+    }
+    val total = (right - left + 1) * (bottom - top + 1)
+    if (interior < total * KEY_FILL_MIN_RATIO) return BooleanArray(width * height)
+    return mask
+}
+
+private fun BooleanArray.toMaskBitmap(width: Int, height: Int): ImageBitmap {
+    val maskPixels = IntArray(width * height) { if (this[it]) 0xFFFFFFFF.toInt() else 0 }
+    return Bitmap.createBitmap(maskPixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/** 由透明中心边框图生成填充区蒙版与键帽轮廓蒙版；无有效内部区时返回 null。 */
+private fun buildKeyMasks(bitmap: Bitmap, border: Int): Pair<ImageBitmap?, ImageBitmap?> {
+    val width = bitmap.width
+    val height = bitmap.height
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    val fill = computeKeyFillMask(width, height, border) { x, y ->
+        (pixels[y * width + x] ushr 24) and 0xFF
+    }
+    if (fill.none { it }) return null to null
+    val silhouette = BooleanArray(width * height) { index ->
+        fill[index] || ((pixels[index] ushr 24) and 0xFF) >= 8
+    }
+    return fill.toMaskBitmap(width, height) to silhouette.toMaskBitmap(width, height)
+}
 
 /** 从键盘上下文加载的键帽背景图；未配置时 null，所有按键回退纯色键帽。 */
 internal val LocalKeyBackgroundImage = staticCompositionLocalOf<KeyBackgroundImage?> { null }
+
+
+/**
+ * 键帽投影：存在键帽图时按键帽轮廓九宫格绘制，避免矩形投影从切角/透明边外露出而成第二层底色；
+ * 否则沿用矩形/自定义圆角投影。
+ */
+@Composable
+internal fun keyCapShadowModifier(
+    enabled: Boolean,
+    backgroundColor: Color,
+    shadowElevation: Dp,
+    shadowShapeRadius: Dp,
+): Modifier {
+    val density = LocalDensity.current
+    val image = LocalKeyBackgroundImage.current
+    val shadowMask = image?.shadowMask
+    return remember(enabled, backgroundColor, shadowElevation, shadowShapeRadius, density, image) {
+        if (!enabled) return@remember Modifier
+        val offsetPx = with(density) { shadowElevation.toPx() }
+        val cornerPx = with(density) { shadowShapeRadius.toPx() }
+        val color = crispShadowColor(backgroundColor)
+        if (image != null && shadowMask != null) {
+            Modifier.drawBehind {
+                translate(top = offsetPx) {
+                    drawNinePatch(shadowMask, image.ninePatch, ColorFilter.tint(color))
+                }
+            }
+        } else {
+            Modifier.drawBehind {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(0f, offsetPx),
+                    size = size,
+                    cornerRadius = CornerRadius(cornerPx),
+                )
+            }
+        }
+    }
+}
 
 /** 按当前明暗主题加载 `keyboard.key.background_image(_dark)`；配置加载完成或换肤时刷新。 */
 @Composable
@@ -127,7 +262,13 @@ internal fun rememberKeyBackgroundImage(isDarkTheme: Boolean): KeyBackgroundImag
                         val pixel = bitmap.getPixel(x, y)
                         (pixel ushr 24) == 0xFF && (pixel and 0x00FFFFFF) == 0
                     }
-                    KeyBackgroundImage(bitmap.asImageBitmap(), ninePatch)
+                    val (fillMask, shadowMask) = buildKeyMasks(bitmap, ninePatch.border)
+                    KeyBackgroundImage(
+                        bitmap = bitmap.asImageBitmap(),
+                        ninePatch = ninePatch,
+                        fillMask = fillMask,
+                        shadowMask = shadowMask,
+                    )
                 }
             }
         }.getOrNull()
@@ -135,9 +276,9 @@ internal fun rememberKeyBackgroundImage(isDarkTheme: Boolean): KeyBackgroundImag
 }
 
 /**
- * 键帽背景：配置了九宫格图时先铺纯色 [color] 再按九宫格绘制图片，
- * 图片透明处露出键帽底色（可保留 ?123 / 回车等按键级配色）；未配置时完全沿用纯色。
- * 按压/高亮时叠半透明黑色遮罩，保持交互反馈。
+ * 键帽背景：配置了九宫格图时只在边框内部铺纯色 [color]（避免纯色溢出切角），
+ * 再按九宫格绘制图片；透明中心露出键帽底色（可保留 ?123 / 回车等按键级配色）。
+ * 未配置键帽图时完全沿用纯色；按压/高亮时在填充区叠半透明黑色遮罩。
  */
 @Composable
 internal fun Modifier.keyFaceBackground(
@@ -148,17 +289,34 @@ internal fun Modifier.keyFaceBackground(
     val image = LocalKeyBackgroundImage.current
     if (image == null) return background(color)
     return drawBehind {
-        drawRect(color)
+        val mask = image.fillMask
+        if (mask == null) {
+            drawRect(color)
+        } else {
+            drawNinePatch(mask, image.ninePatch, ColorFilter.tint(color))
+        }
         drawNinePatch(image.bitmap, image.ninePatch)
         when {
-            isPressed -> drawRect(Color.Black.copy(alpha = 0.18f))
-            isHighlighted -> drawRect(Color.Black.copy(alpha = 0.12f))
+            isPressed -> fillKeyMask(mask, image, Color.Black.copy(alpha = 0.18f))
+            isHighlighted -> fillKeyMask(mask, image, Color.Black.copy(alpha = 0.12f))
         }
     }
 }
 
+private fun DrawScope.fillKeyMask(mask: ImageBitmap?, image: KeyBackgroundImage, color: Color) {
+    if (mask == null) {
+        drawRect(color)
+    } else {
+        drawNinePatch(mask, image.ninePatch, ColorFilter.tint(color))
+    }
+}
+
 /** 在 DrawScope 内按九宫格绘制图片；固定角 1:1 像素显示，最近邻采样避免像素风发糊。 */
-private fun DrawScope.drawNinePatch(image: ImageBitmap, info: NinePatchInfo) {
+private fun DrawScope.drawNinePatch(
+    image: ImageBitmap,
+    info: NinePatchInfo,
+    colorFilter: ColorFilter? = null,
+) {
     val dstW = size.width.roundToInt()
     val dstH = size.height.roundToInt()
     if (dstW <= 0 || dstH <= 0 || info.contentWidth <= 0 || info.contentHeight <= 0) return
@@ -184,6 +342,7 @@ private fun DrawScope.drawNinePatch(image: ImageBitmap, info: NinePatchInfo) {
                         srcSize = IntSize(srcW, srcH),
                         dstOffset = IntOffset(dstX, dstY),
                         dstSize = IntSize(dstWPart, dstHPart),
+                        colorFilter = colorFilter,
                         filterQuality = FilterQuality.None,
                     )
                 }
