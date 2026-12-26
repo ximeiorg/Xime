@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kingzcheung.xime.settings.BackgroundConfig
+import com.kingzcheung.xime.settings.KeyboardKeyConfig
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.theme.openThemeImageStream
@@ -202,6 +204,9 @@ private fun buildKeyMasks(bitmap: Bitmap, border: Int): Pair<ImageBitmap?, Image
 /** 从键盘上下文加载的键帽背景图；未配置时 null，所有按键回退纯色键帽。 */
 internal val LocalKeyBackgroundImage = staticCompositionLocalOf<KeyBackgroundImage?> { null }
 
+/** 功能键专用键帽背景图；未配置时 null，功能键沿用 [LocalKeyBackgroundImage]。 */
+internal val LocalSpecialKeyBackgroundImage = staticCompositionLocalOf<KeyBackgroundImage?> { null }
+
 
 /**
  * 键帽投影：存在键帽图时按键帽轮廓九宫格绘制，避免矩形投影从切角/透明边外露出而成第二层底色；
@@ -241,38 +246,79 @@ internal fun keyCapShadowModifier(
     }
 }
 
-/** 按当前明暗主题加载 `keyboard.key.background_image(_dark)`；配置加载完成或换肤时刷新。 */
+/** 当前配色方案声明的键帽背景图优先于全局 `keyboard.key.background_image`。 */
+internal fun resolveKeyBackgroundSource(
+    schemeBackground: BackgroundConfig?,
+    isDarkTheme: Boolean,
+    keyConfig: KeyboardKeyConfig,
+): String? {
+    val schemeSrc = schemeBackground
+        ?.takeIf { it.type == "image" }
+        ?.let { if (isDarkTheme) it.srcDark ?: it.src else it.src }
+        ?.trim()?.takeIf { it.isNotEmpty() }
+    val globalSrc = (if (isDarkTheme) keyConfig.backgroundImageDark ?: keyConfig.backgroundImage else keyConfig.backgroundImage)
+        ?.trim()?.takeIf { it.isNotEmpty() }
+    return schemeSrc ?: globalSrc
+}
+
+/** 功能键专用键帽背景图来源（`keyboard.key.background_image_special(_dark)`）。 */
+internal fun resolveSpecialKeyBackgroundSource(
+    isDarkTheme: Boolean,
+    keyConfig: KeyboardKeyConfig,
+): String? {
+    val raw = if (isDarkTheme) {
+        keyConfig.backgroundImageSpecialDark ?: keyConfig.backgroundImageSpecial
+    } else {
+        keyConfig.backgroundImageSpecial
+    }
+    return raw?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+private fun decodeKeyBackgroundImage(context: android.content.Context, src: String): KeyBackgroundImage? =
+    runCatching {
+        openThemeImageStream(context, src)?.use { stream ->
+            val options = BitmapFactory.Options().apply { inScaled = false }
+            BitmapFactory.decodeStream(stream, null, options)?.let { bitmap ->
+                val ninePatch = parseNinePatchInfo(
+                    width = bitmap.width,
+                    height = bitmap.height,
+                    isNinePatch = src.endsWith(".9.png", ignoreCase = true),
+                ) { x, y ->
+                    val pixel = bitmap.getPixel(x, y)
+                    (pixel ushr 24) == 0xFF && (pixel and 0x00FFFFFF) == 0
+                }
+                val (fillMask, shadowMask) = buildKeyMasks(bitmap, ninePatch.border)
+                KeyBackgroundImage(
+                    bitmap = bitmap.asImageBitmap(),
+                    ninePatch = ninePatch,
+                    fillMask = fillMask,
+                    shadowMask = shadowMask,
+                )
+            }
+        }
+    }.getOrNull()
+
+/** 按当前配色方案/明暗主题加载键帽背景图；配置加载完成或换肤时刷新。 */
 @Composable
-internal fun rememberKeyBackgroundImage(isDarkTheme: Boolean): KeyBackgroundImage? {
+internal fun rememberKeyBackgroundImage(isDarkTheme: Boolean, themeId: String? = null): KeyBackgroundImage? {
     val context = LocalContext.current
     val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
     val keyConfig = remember(configVersion) { KeysConfigHelper.getKeyboardKeyConfig() }
-    val src = (if (isDarkTheme) keyConfig.backgroundImageDark ?: keyConfig.backgroundImage else keyConfig.backgroundImage)
-        ?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return remember(context, src, configVersion) {
-        runCatching {
-            openThemeImageStream(context, src)?.use { stream ->
-                val options = BitmapFactory.Options().apply { inScaled = false }
-                BitmapFactory.decodeStream(stream, null, options)?.let { bitmap ->
-                    val ninePatch = parseNinePatchInfo(
-                        width = bitmap.width,
-                        height = bitmap.height,
-                        isNinePatch = src.endsWith(".9.png", ignoreCase = true),
-                    ) { x, y ->
-                        val pixel = bitmap.getPixel(x, y)
-                        (pixel ushr 24) == 0xFF && (pixel and 0x00FFFFFF) == 0
-                    }
-                    val (fillMask, shadowMask) = buildKeyMasks(bitmap, ninePatch.border)
-                    KeyBackgroundImage(
-                        bitmap = bitmap.asImageBitmap(),
-                        ninePatch = ninePatch,
-                        fillMask = fillMask,
-                        shadowMask = shadowMask,
-                    )
-                }
-            }
-        }.getOrNull()
+    val schemeBackground = remember(configVersion, themeId) {
+        themeId?.let { KeysConfigHelper.loadColorSchemes(context)[it]?.keyBackground }
     }
+    val src = resolveKeyBackgroundSource(schemeBackground, isDarkTheme, keyConfig) ?: return null
+    return remember(context, src, configVersion) { decodeKeyBackgroundImage(context, src) }
+}
+
+/** 按明暗主题加载功能键专用键帽背景图；未配置时返回 null（功能键沿用普通键帽图）。 */
+@Composable
+internal fun rememberSpecialKeyBackgroundImage(isDarkTheme: Boolean): KeyBackgroundImage? {
+    val context = LocalContext.current
+    val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
+    val keyConfig = remember(configVersion) { KeysConfigHelper.getKeyboardKeyConfig() }
+    val src = resolveSpecialKeyBackgroundSource(isDarkTheme, keyConfig) ?: return null
+    return remember(context, src, configVersion) { decodeKeyBackgroundImage(context, src) }
 }
 
 /**

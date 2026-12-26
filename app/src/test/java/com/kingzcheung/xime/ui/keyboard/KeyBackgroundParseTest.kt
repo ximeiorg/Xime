@@ -3,6 +3,8 @@ package com.kingzcheung.xime.ui.keyboard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.kingzcheung.xime.settings.BackgroundConfig
+import com.kingzcheung.xime.settings.KeyboardKeyConfig
 import org.junit.Test
 
 class KeyBackgroundParseTest {
@@ -97,5 +99,30 @@ class KeyBackgroundParseTest {
         assertFalse(mask[0])
         assertFalse(mask[1 * 12 + 1])
         assertEquals(16, mask.count { it })
+    }
+
+    @Test
+    fun `功能键键帽背景图按明暗解析并可回退`() {
+        val keyConfig = KeyboardKeyConfig(
+            backgroundImageSpecial = "themes/snow/key_fn.9.png",
+            backgroundImageSpecialDark = "themes/snow/key_fn_dark.9.png",
+        )
+        assertEquals("themes/snow/key_fn.9.png", resolveSpecialKeyBackgroundSource(false, keyConfig))
+        assertEquals("themes/snow/key_fn_dark.9.png", resolveSpecialKeyBackgroundSource(true, keyConfig))
+        // 暗色未配置时回退亮色
+        val lightOnly = KeyboardKeyConfig(backgroundImageSpecial = "themes/snow/key_fn.9.png")
+        assertEquals("themes/snow/key_fn.9.png", resolveSpecialKeyBackgroundSource(true, lightOnly))
+        // 未配置返回 null，功能键沿用普通键帽图
+        assertEquals(null, resolveSpecialKeyBackgroundSource(false, KeyboardKeyConfig()))
+    }
+
+    @Test
+    fun `配色方案键帽背景图优先于全局配置`() {
+        val keyConfig = KeyboardKeyConfig(backgroundImage = "themes/a/key.9.png", backgroundImageDark = "themes/a/key_dark.9.png")
+        val scheme = BackgroundConfig(type = "image", src = "themes/b/key.9.png", srcDark = "themes/b/key_dark.9.png")
+        assertEquals("themes/b/key.9.png", resolveKeyBackgroundSource(scheme, false, keyConfig))
+        assertEquals("themes/b/key_dark.9.png", resolveKeyBackgroundSource(scheme, true, keyConfig))
+        assertEquals("themes/a/key.9.png", resolveKeyBackgroundSource(null, false, keyConfig))
+        assertEquals("themes/a/key_dark.9.png", resolveKeyBackgroundSource(BackgroundConfig(type = "solid"), true, keyConfig))
     }
 }

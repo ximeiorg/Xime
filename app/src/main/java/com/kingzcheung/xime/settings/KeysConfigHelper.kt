@@ -205,6 +205,10 @@ data class KeyboardKeyConfig(
     val backgroundImage: String? = null,
     /** 暗色模式下的键帽背景图；未配置时沿用 [backgroundImage] */
     val backgroundImageDark: String? = null,
+    /** 功能键专用键帽背景图（如屋檐积雪等特殊雪形；null = 沿用 [backgroundImage]） */
+    val backgroundImageSpecial: String? = null,
+    /** 暗色模式下的功能键键帽背景图；未配置时沿用 [backgroundImageSpecial] */
+    val backgroundImageSpecialDark: String? = null,
 ) {
     /**
      * 获取指定键盘的有效间距（覆盖值优先，回退全局值）。
@@ -740,6 +744,8 @@ internal data class KeyboardKeyPartial(
     val spacingOverrides: Map<String, KeyboardSpacingConfig>? = null,
     val backgroundImage: String? = null,
     val backgroundImageDark: String? = null,
+    val backgroundImageSpecial: String? = null,
+    val backgroundImageSpecialDark: String? = null,
 )
 
 internal data class KeyboardT9Partial(
@@ -1726,6 +1732,10 @@ object KeysConfigHelper {
             spacingOverrides = mergeSpacingOverrides(custom?.spacingOverrides, builtIn?.spacingOverrides),
             backgroundImage = tiered(custom?.backgroundImage, builtIn?.backgroundImage, null),
             backgroundImageDark = tiered(custom?.backgroundImageDark, builtIn?.backgroundImageDark, null),
+            backgroundImageSpecial = tiered(custom?.backgroundImageSpecial, builtIn?.backgroundImageSpecial, null),
+            backgroundImageSpecialDark = tiered(
+                custom?.backgroundImageSpecialDark, builtIn?.backgroundImageSpecialDark, null
+            ),
         )
 
     /** 按键盘名合并圆角/间距覆盖：同名项字段级 fallback（custom 非空字段覆盖 builtIn）。 */
@@ -1764,6 +1774,8 @@ object KeysConfigHelper {
             spacingOverrides = partial.spacingOverrides ?: emptyMap(),
             backgroundImage = partial.backgroundImage,
             backgroundImageDark = partial.backgroundImageDark,
+            backgroundImageSpecial = partial.backgroundImageSpecial,
+            backgroundImageSpecialDark = partial.backgroundImageSpecialDark,
         )
     }
 
@@ -1777,6 +1789,8 @@ object KeysConfigHelper {
             var spacingY: Float? = null
             var backgroundImage: String? = null
             var backgroundImageDark: String? = null
+            var backgroundImageSpecial: String? = null
+            var backgroundImageSpecialDark: String? = null
             val spacingOverrides = mutableMapOf<String, KeyboardSpacingConfig>()
             // 优先读取 key.corner_radius
             val keyNode = keyboardNode.opt<YamlMap>("key")
@@ -1798,6 +1812,12 @@ object KeysConfigHelper {
                     } else if (key == "background_image_dark") {
                         val value = (vNode as? YamlScalar)?.content ?: continue
                         backgroundImageDark = value.trim().takeIf { it.isNotEmpty() }
+                    } else if (key == "background_image_special") {
+                        val value = (vNode as? YamlScalar)?.content ?: continue
+                        backgroundImageSpecial = value.trim().takeIf { it.isNotEmpty() }
+                    } else if (key == "background_image_special_dark") {
+                        val value = (vNode as? YamlScalar)?.content ?: continue
+                        backgroundImageSpecialDark = value.trim().takeIf { it.isNotEmpty() }
                     } else if (vNode is YamlMap) {
                         // 键盘级覆盖：keyboard.key.<键盘名>.corner_radius/spacing_x/spacing_y
                         var overrideX: Float? = null
@@ -1838,6 +1858,8 @@ object KeysConfigHelper {
                 spacingOverrides = spacingOverrides.ifEmpty { null },
                 backgroundImage = backgroundImage,
                 backgroundImageDark = backgroundImageDark,
+                backgroundImageSpecial = backgroundImageSpecial,
+                backgroundImageSpecialDark = backgroundImageSpecialDark,
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to parse keyboard key config", e)
