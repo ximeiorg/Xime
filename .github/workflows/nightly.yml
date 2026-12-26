@@ -141,9 +141,6 @@ jobs:
             -PversionName="nightly-$DATE-$COMMIT" \
             --no-daemon
 
-      - name: Build Plugin XIPKs (Unsigned)
-        run: bash scripts/build-plugins.sh
-
       - name: Sign Main App APKs
         uses: r0adkll/sign-android-release@v1
         id: sign_main_app
@@ -173,7 +170,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APKS=$(find app/build/outputs/apk/release -name "*-signed.apk" -type f | sort | tr '\n' ' ')
-          PLUGIN_XIPKS=$(find build/plugin-release -name "*.xipk" -type f | sort | tr '\n' ' ')
 
           if [ -z "$APKS" ]; then
             echo "::error::No main APKs found!"
@@ -190,4 +186,57 @@ jobs:
 
           :warning: 自动每日构建，非稳定版本。" \
             --prerelease \
-            $APKS $PLUGIN_XIPKS
+            $APKS
+
+  # 插件 xipk 独立构建与发布到 nightly-plugins prerelease（tag 不带 v 前缀，不影响 F-Droid）
+  nightly-plugins:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Rust (xime-plugin CLI)
+        uses: dtolnay/rust-toolchain@1.100.1
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/xime-plugin/target
+          key: cargo-xipk-${{ runner.os }}-${{ hashFiles('tools/xime-plugin/Cargo.lock') }}
+          restore-keys: |
+            cargo-xipk-${{ runner.os }}-
+
+      - name: Build Plugin XIPKs (Unsigned)
+        run: bash scripts/build-plugins.sh
+
+      - name: Delete existing nightly-plugins release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release delete nightly-plugins --yes --cleanup-tag 2>/dev/null || true
+
+      - name: Create nightly-plugins release and upload artifacts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          XIPKS=$(find build/plugin-release -name "*.xipk" -type f | sort | tr '\n' ' ')
+          if [ -z "$XIPKS" ]; then
+            echo "::error::No plugin XIPKs found!"
+            exit 1
+          fi
+          COMMIT=$(git rev-parse --short HEAD)
+          gh release create nightly-plugins \
+            --title "Nightly Plugins Build ($(date +'%Y%m%d'))" \
+            --notes "## Nightly Plugins
+
+          - Commit: \`$COMMIT\`
+          - 构建时间: $(date -u +'%Y-%m-%d %H:%M:%S UTC')
+
+          :warning: 自动每日构建，非稳定版本。主程序请下载 nightly Release。" \
+            --prerelease \
+            $XIPKS

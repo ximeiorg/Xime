@@ -123,14 +123,40 @@ jobs:
       - name: Build Debug APKs
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Build Plugin XIPKs
-        run: bash scripts/build-plugins.sh
-
       - name: Upload Debug APKs
         uses: actions/upload-artifact@v7
         with:
           name: debug-apks
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+
+  build-plugins:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Rust (xime-plugin CLI)
+        uses: dtolnay/rust-toolchain@1.100.1
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
           path: |
-            app/build/outputs/apk/debug/*.apk
-            build/plugin-release/*.xipk
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/xime-plugin/target
+          key: cargo-xipk-${{ runner.os }}-${{ hashFiles('tools/xime-plugin/Cargo.lock') }}
+          restore-keys: |
+            cargo-xipk-${{ runner.os }}-
+
+      - name: Build Plugin XIPKs
+        run: bash scripts/build-plugins.sh
+
+      - name: Upload Plugin XIPKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-xipks
+          path: build/plugin-release/*.xipk
           retention-days: 7
