@@ -52,10 +52,10 @@ An Android input method built on the [Rime](https://rime.im/) engine, designed f
     <td><img src="docs/Screenshot/emoji.jpg" width="180"><br><p align="center">Emoji Keyboard</p></td>
   </tr>
   <tr>
-    <td><img src="docs/Screenshot/theme_light.jpg" width="180"><br><p align="center">Theme Settings (Light)</p></td>
-    <td><img src="docs/Screenshot/theme_dark.jpg" width="180"><br><p align="center">Theme Settings (Dark)</p></td>
-    <td><img src="docs/Screenshot/plugin_light.jpg" width="180"><br><p align="center">Plugin Manager</p></td>
-    <td><img src="docs/Screenshot/扩展商店.png" width="180"><br><p align="center">Extension Store</p></td>
+    <td><img src="docs/Screenshot/layout_newyear.jpg" width="180"><br><p align="center">New Year 2027</p></td>
+    <td><img src="docs/Screenshot/layout_pixel.jpg" width="180"><br><p align="center">Pixel Arcade</p></td>
+    <td><img src="docs/Screenshot/layout_modernia.jpg" width="180"><br><p align="center">Emerald Modernia</p></td>
+    <td><img src="docs/Screenshot/layout_wind.jpg" width="180"><br><p align="center">Breeze</p></td>
   </tr>
 </table>
 

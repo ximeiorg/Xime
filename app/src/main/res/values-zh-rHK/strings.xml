@@ -590,7 +590,7 @@
     <string name="s_weizhaodaogaineirong">未找到該內容</string>
     <string name="s_zhongxinjiazai">重新載入</string>
     <string name="s_zuozhe_2">作者：%1$s</string>
-    <string name="s_zhongxinyingyong">重新應用</string>
+    <string name="s_zhongxinyingyong">重新下載</string>
     <string name="s_yingyong">應用</string>
     <string name="s_huifumoren">還原預設</string>
     <string name="s_xuke">許可：%1$s</string>
@@ -650,6 +650,7 @@
     <string name="s_zanwucuowujilu">暫無錯誤記錄</string>
     <string name="s_fuzhizhenduanxinxi">複製診斷資訊</string>
     <string name="s_kuozhanshangdian">擴展商店</string>
+    <string name="s_jingxuan">精選</string>
     <string name="s_bendiguanli">本地管理</string>
     <string name="s_fangan">方案</string>
     <string name="s_moxing">模型</string>
@@ -721,7 +722,7 @@
     <string name="s_yougengxin">有更新</string>
     <string name="s_yingyongzhong">應用中…</string>
     <string name="s_queshaoyilai">缺少依賴</string>
-    <string name="s_yiyingyong">已應用</string>
+    <string name="s_yiyingyong">已下載</string>
     <string name="s_xugenggaobanben">需更高版本</string>
     <string name="s_shanchumoxing">刪除模型</string>
     <string name="s_quedingshanchu_moxingwenjianji_9b0ff">確定刪除「%1$s」？模型檔案將被刪除，此操作無法復原。</string>
@@ -870,6 +871,19 @@
     <string name="s_moxingshichang">模型市場</string>
     <string name="s_qushangdiangengduomoxing">從擴展商店下載智能聯想 / 糾錯模型</string>
     <string name="s_chajianshichang">插件市場</string>
+    <string name="s_bujuguanli">佈局管理</string>
+    <string name="s_bujuguanli_shuoming">管理當前佈局與本地匯入佈局</string>
+    <string name="s_dangqianbuju">當前佈局</string>
+    <string name="s_bendidaorubuju">本地匯入佈局</string>
+    <string name="s_zidingyibuju">自訂佈局</string>
+    <string name="s_weijian_yingyong_buju">目前使用內建預設佈局</string>
+    <string name="s_jianceshi_zidingyi_buju">偵測到自訂 xime.custom.yaml</string>
+    <string name="s_quedinghuifumorenbuju">將刪除當前佈局的 xime.custom.yaml 與它釋放的 themes/fonts/sounds 檔案，回到內建預設佈局。</string>
+    <string name="s_youqitabuju_zhengzaixiazai">其他佈局正在下載</string>
+    <string name="s_qingxianxiazai_buju">請先下載佈局</string>
+    <string name="s_yixiazaibuju">已下載佈局</string>
+    <string name="s_zanwuyixiazaibuju">暫無已下載佈局</string>
+    <string name="s_xitongneizhibuju">系統內建佈局</string>
     <string name="s_bujushichang">佈局市場</string>
     <string name="s_qushangdiangengduobuju">從擴展商店下載更多佈局</string>
     <string name="s_zanweiqiyongrenhefangan">暫未啟用任何方案</string>
@@ -904,7 +918,7 @@
     <string name="s_guanlishurufangan">管理輸入方案</string>
     <string name="s_yonghuciku_kuaijieduanyuyuciti_be6d2">用戶詞庫、快捷短語與詞條轉移</string>
     <string name="s_kuozhan">擴展</string>
-    <string name="s_xiazaishurufangan_moxing_chajian">下載輸入方案 / 模型 / 插件</string>
+    <string name="s_xiazaishurufangan_moxing_chajian">下載輸入方案 / 模型 / 外掛 / 佈局</string>
     <string name="s_xiangkegengxin">%1$s 項可更新</string>
     <string name="s_guanliyianzhuangdechajian">管理已安裝的插件</string>
     <string name="s_moxingguanli">模型管理</string>

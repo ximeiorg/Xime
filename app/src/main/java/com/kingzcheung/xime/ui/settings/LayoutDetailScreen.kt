@@ -103,7 +103,6 @@ fun LayoutMarketDetailContent(
     }
 
     val item = uiState.layouts.firstOrNull { it.layout.id == layoutId }
-    var confirmApply by remember { mutableStateOf(false) }
     val selectedVersion = item?.let {
         uiState.selectedVersions[it.layout.id] ?: it.layout.resolvedVersion()?.version.orEmpty()
     }.orEmpty()
@@ -127,10 +126,10 @@ fun LayoutMarketDetailContent(
             if (item != null) {
                 LayoutDetailBottomBar(
                     item = item,
-                    applied = uiState.appliedLayoutId == item.layout.id,
-                    installing = uiState.installingId == item.layout.id,
-                    onApply = { confirmApply = true },
-                    onReset = { viewModel.resetLayout() },
+                    selectedVersion = selectedVersion,
+                    downloading = uiState.downloadingId == item.layout.id,
+                    downloadProgress = uiState.downloadProgress,
+                    onDownload = { viewModel.downloadLayout(item, selectedVersion) },
                 )
             }
         },
@@ -159,40 +158,6 @@ fun LayoutMarketDetailContent(
                 modifier = Modifier.padding(padding),
             )
         }
-    }
-
-    if (confirmApply && item != null) {
-        AlertDialog(
-            onDismissRequest = { confirmApply = false },
-            title = { Text(tr(R.string.s_yingyongbuju)) },
-            text = {
-                Column {
-                    Text(
-                        tr(
-                            R.string.s_jiangfugaidangqiande_xime_cust_d2f7d,
-                            item.layout.name.ifBlank { item.layout.id },
-                        ),
-                    )
-                    if (item.layout.warning.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            item.layout.warning,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmApply = false
-                    viewModel.applyLayout(item, selectedVersion)
-                }) { Text(tr(R.string.s_yingyong)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmApply = false }) { Text(tr(R.string.s_quxiao)) }
-            },
-        )
     }
 }
 
@@ -517,42 +482,44 @@ private fun LayoutVersionRow(
     }
 }
 
-/** 底部固定操作栏：应用/重新应用与恢复默认，滚动时始终可见。 */
+/** 底部固定操作栏：下载 / 更新选中版本（下载后到布局管理中应用）。 */
 @Composable
 private fun LayoutDetailBottomBar(
     item: MarketLayoutItem,
-    applied: Boolean,
-    installing: Boolean,
-    onApply: () -> Unit,
-    onReset: () -> Unit,
+    selectedVersion: String,
+    downloading: Boolean,
+    downloadProgress: Float,
+    onDownload: () -> Unit,
 ) {
+    val alreadyDownloaded = selectedVersion.isNotBlank() && item.downloadedVersion == selectedVersion
+    val canUpdate = item.downloaded && item.hasUpdate && selectedVersion == item.layout.currentVersion
     Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (applied) {
-                OutlinedButton(
-                    onClick = onReset,
-                    enabled = !installing,
-                    modifier = Modifier.weight(1f),
-                ) { Text(tr(R.string.s_huifumoren)) }
-            }
             Button(
-                onClick = onApply,
-                enabled = item.schemeReady && !installing,
+                onClick = onDownload,
+                enabled = item.compatible && !downloading && !alreadyDownloaded,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    when {
-                        installing -> tr(R.string.s_yingyongzhong)
-                        applied -> tr(R.string.s_zhongxinyingyong)
-                        else -> tr(R.string.s_yingyong)
+                when {
+                    downloading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("${(downloadProgress * 100).toInt()}%")
                     }
-                )
+                    !item.compatible -> Text(tr(R.string.s_xu_app, item.minAppVersion))
+                    alreadyDownloaded -> Text(tr(R.string.s_yixiazai))
+                    canUpdate -> Text(tr(R.string.s_gengxin))
+                    else -> Text(tr(R.string.s_xiazai))
+                }
             }
         }
     }

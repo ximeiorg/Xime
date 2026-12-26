@@ -475,19 +475,32 @@ class XimeIndexParserTest {
         val idx = XimeIndexParser.parseLayoutsDirectIndex(layoutsIndex)
         val numberRow = idx.layouts.first()
 
-        val applied = XimeIndexParser.toLayoutItem(numberRow, "3.0.0", installedVersion = "1.0.0")
+        val applied = XimeIndexParser.toLayoutItem(
+            numberRow, "3.0.0", downloadedVersion = "1.0.0", appliedVersion = "1.0.0",
+        )
         assertTrue(applied.compatible)
+        assertTrue(applied.downloaded)
         assertTrue(applied.applied)
         assertTrue(applied.hasUpdate)              // 1.0.0 != 1.1.0
         assertTrue(applied.schemeReady)            // 无依赖
 
-        val upToDate = XimeIndexParser.toLayoutItem(numberRow, "3.0.0", installedVersion = "1.1.0")
+        val downloadedOnly = XimeIndexParser.toLayoutItem(
+            numberRow, "3.0.0", downloadedVersion = "1.0.0",
+        )
+        assertTrue(downloadedOnly.downloaded)
+        assertFalse(downloadedOnly.applied)
+        assertTrue(downloadedOnly.hasUpdate)
+
+        val upToDate = XimeIndexParser.toLayoutItem(
+            numberRow, "3.0.0", downloadedVersion = "1.1.0", appliedVersion = "1.0.0",
+        )
         assertFalse(upToDate.hasUpdate)
 
-        val notApplied = XimeIndexParser.toLayoutItem(numberRow, "3.0.0")
-        assertFalse(notApplied.applied)
-        assertFalse(notApplied.hasUpdate)
-        assertEquals("3.0.0", notApplied.minAppVersion)
+        val notDownloaded = XimeIndexParser.toLayoutItem(numberRow, "3.0.0")
+        assertFalse(notDownloaded.downloaded)
+        assertFalse(notDownloaded.applied)
+        assertFalse(notDownloaded.hasUpdate)
+        assertEquals("3.0.0", notDownloaded.minAppVersion)
 
         val incompatible = XimeIndexParser.toLayoutItem(numberRow, "2.9.0")
         assertFalse(incompatible.compatible)
@@ -543,5 +556,44 @@ class XimeIndexParserTest {
                     - [q, w, e, r, t, y, u, i, o, p]
         """.trimIndent()
         assertTrue(XimeIndexParser.isValidCustomConfigYaml(text))
+    }
+
+    @Test
+    fun `parseHomeIndex parses banners categories and sections`() {
+        val text = """
+            index_version: 1
+            updated_at: "2026-12-26"
+            banners:
+              - item: { type: layout, id: newyear }
+                badge: "新上架"
+                title: "元旦 2027"
+                subtitle: "红金新年主题"
+                image: "https://example.com/newyear/banner.jpg"
+            categories:
+              - { id: all, label: "全部" }
+              - { id: layouts, label: "布局", type: layout }
+              - { id: themes, label: "主题", type: layout, tag: "配色" }
+            sections:
+              - id: featured_layouts
+                title: "这些主题值得一试"
+                subtitle: "换一套键盘心情"
+                type: layout
+                items: [newyear, modernia]
+              - id: plugins
+                title: "扩展插件"
+                query: { type: plugin, limit: 5 }
+        """.trimIndent()
+        val home = XimeIndexParser.parseHomeIndex(text)
+        assertEquals(1, home.indexVersion)
+        assertEquals(1, home.banners.size)
+        assertEquals("layout", home.banners.first().item.type)
+        assertEquals("newyear", home.banners.first().item.id)
+        assertEquals("https://example.com/newyear/banner.jpg", home.banners.first().image)
+        assertEquals(3, home.categories.size)
+        assertEquals("配色", home.categories.last().tag)
+        assertEquals(2, home.sections.size)
+        assertEquals(listOf("newyear", "modernia"), home.sections.first().items)
+        assertEquals("plugin", home.sections.last().query?.type)
+        assertEquals(5, home.sections.last().query?.limit)
     }
 }

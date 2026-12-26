@@ -48,6 +48,10 @@ object XimeIndexParser {
     fun parseLayoutsDirectIndex(text: String): LayoutsDirectIndex =
         yaml.decodeFromString(LayoutsDirectIndex.serializer(), text)
 
+    /** 解析扩展商店首页配置（home.yaml）。 */
+    fun parseHomeIndex(text: String): HomeIndex =
+        yaml.decodeFromString(HomeIndex.serializer(), text)
+
     fun parseScheme(text: String): MarketScheme =
         yaml.decodeFromString(MarketScheme.serializer(), migrateDownloadUrl(text))
 
@@ -148,14 +152,16 @@ object XimeIndexParser {
     fun toLayoutItem(
         layout: MarketLayout,
         appVersion: String,
-        installedVersion: String? = null,
+        downloadedVersion: String? = null,
+        appliedVersion: String? = null,
         installedSchemaIds: Set<String> = emptySet(),
     ): MarketLayoutItem =
         MarketLayoutItem(
             layout = layout,
             compatible = isCompatible(appVersion, layout.appVersion),
             minAppVersion = minAppVersionLabel(layout.appVersion),
-            installedVersion = installedVersion,
+            downloadedVersion = downloadedVersion,
+            appliedVersion = appliedVersion,
             schemeReady = layout.requiresSchemes.isEmpty() ||
                 layout.requiresSchemes.all { it in installedSchemaIds },
         )

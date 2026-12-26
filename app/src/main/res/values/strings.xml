@@ -601,7 +601,7 @@
     <string name="s_weizhaodaogaineirong">未找到该内容</string>
     <string name="s_zhongxinjiazai">重新加载</string>
     <string name="s_zuozhe_2">作者：%1$s</string>
-    <string name="s_zhongxinyingyong">重新应用</string>
+    <string name="s_zhongxinyingyong">重新下载</string>
     <string name="s_yingyong">应用</string>
     <string name="s_huifumoren">恢复默认</string>
     <string name="s_xuke">许可：%1$s</string>
@@ -661,6 +661,7 @@
     <string name="s_zanwucuowujilu">暂无错误记录</string>
     <string name="s_fuzhizhenduanxinxi">复制诊断信息</string>
     <string name="s_kuozhanshangdian">扩展商店</string>
+    <string name="s_jingxuan">精选</string>
     <string name="s_bendiguanli">本地管理</string>
     <string name="s_fangan">方案</string>
     <string name="s_moxing">模型</string>
@@ -732,7 +733,7 @@
     <string name="s_yougengxin">有更新</string>
     <string name="s_yingyongzhong">应用中…</string>
     <string name="s_queshaoyilai">缺少依赖</string>
-    <string name="s_yiyingyong">已应用</string>
+    <string name="s_yiyingyong">已下载</string>
     <string name="s_xugenggaobanben">需更高版本</string>
     <string name="s_shanchumoxing">删除模型</string>
     <string name="s_quedingshanchu_moxingwenjianji_9b0ff">确定删除「%1$s」？模型文件将被删除，此操作不可撤销。</string>
@@ -881,6 +882,19 @@
     <string name="s_moxingshichang">模型市场</string>
     <string name="s_qushangdiangengduomoxing">从扩展商店下载智能联想 / 纠错模型</string>
     <string name="s_chajianshichang">插件市场</string>
+    <string name="s_bujuguanli">布局管理</string>
+    <string name="s_bujuguanli_shuoming">管理当前布局与本地导入布局</string>
+    <string name="s_dangqianbuju">当前布局</string>
+    <string name="s_bendidaorubuju">本地导入布局</string>
+    <string name="s_zidingyibuju">自定义布局</string>
+    <string name="s_weijian_yingyong_buju">当前使用内置默认布局</string>
+    <string name="s_jianceshi_zidingyi_buju">检测到自定义 xime.custom.yaml</string>
+    <string name="s_quedinghuifumorenbuju">将删除当前布局的 xime.custom.yaml 与它释放的 themes/fonts/sounds 文件，回到内置默认布局。</string>
+    <string name="s_youqitabuju_zhengzaixiazai">其他布局正在下载</string>
+    <string name="s_qingxianxiazai_buju">请先下载布局</string>
+    <string name="s_yixiazaibuju">已下载布局</string>
+    <string name="s_zanwuyixiazaibuju">暂无已下载布局</string>
+    <string name="s_xitongneizhibuju">系统内置布局</string>
     <string name="s_bujushichang">布局市场</string>
     <string name="s_qushangdiangengduobuju">从扩展商店下载更多布局</string>
     <string name="s_zanweiqiyongrenhefangan">暂未启用任何方案</string>
@@ -915,7 +929,7 @@
     <string name="s_guanlishurufangan">管理输入方案</string>
     <string name="s_yonghuciku_kuaijieduanyuyuciti_be6d2">用户词库、快捷短语与词条搬运</string>
     <string name="s_kuozhan">扩展</string>
-    <string name="s_xiazaishurufangan_moxing_chajian">下载输入方案 / 模型 / 插件</string>
+    <string name="s_xiazaishurufangan_moxing_chajian">下载输入方案 / 模型 / 插件 / 布局</string>
     <string name="s_xiangkegengxin">%1$s 项可更新</string>
     <string name="s_guanliyianzhuangdechajian">管理已安装的插件</string>
     <string name="s_moxingguanli">模型管理</string>

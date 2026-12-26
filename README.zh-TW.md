@@ -55,10 +55,10 @@
     <td><img src="docs/Screenshot/emoji.jpg" width="180"><br><p align="center">Emoji 鍵盤</p></td>
   </tr>
   <tr>
-    <td><img src="docs/Screenshot/theme_light.jpg" width="180"><br><p align="center">主題設定（亮色）</p></td>
-    <td><img src="docs/Screenshot/theme_dark.jpg" width="180"><br><p align="center">主題設定（暗色）</p></td>
-    <td><img src="docs/Screenshot/plugin_light.jpg" width="180"><br><p align="center">外掛管理</p></td>
-    <td><img src="docs/Screenshot/扩展商店.png" width="180"><br><p align="center">擴充商店</p></td>
+    <td><img src="docs/Screenshot/layout_newyear.jpg" width="180"><br><p align="center">元旦 2027</p></td>
+    <td><img src="docs/Screenshot/layout_pixel.jpg" width="180"><br><p align="center">像素街機</p></td>
+    <td><img src="docs/Screenshot/layout_modernia.jpg" width="180"><br><p align="center">翡翠摩登</p></td>
+    <td><img src="docs/Screenshot/layout_wind.jpg" width="180"><br><p align="center">清風</p></td>
   </tr>
 </table>
 

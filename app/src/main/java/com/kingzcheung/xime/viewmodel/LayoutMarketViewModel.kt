@@ -9,7 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.LayoutStore
 import com.kingzcheung.xime.settings.MarketUpdateChecker
+import com.kingzcheung.xime.settings.MarketVersionStore
 import com.kingzcheung.xime.settings.MarketLayoutItem
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -22,20 +24,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class LayoutMarketUiState(
     val layouts: List<MarketLayoutItem> = emptyList(),
     val isLoading: Boolean = true,
+    /** 正在下载的布局 id / 进度 */
+    val downloadingId: String? = null,
+    val downloadProgress: Float = 0f,
     /** 正在应用的布局 id */
     val installingId: String? = null,
-    /** 下载进度 0f~1f */
-    val installProgress: Float = 0f,
+    /** 本次刷新/下载/应用提示 */
     val errorMessage: String? = null,
     val toastMessage: String? = null,
     /** 本次列表命中的来源端点主机名 */
     val source: String = "",
     /** 用户选择的版本：layoutId → version */
     val selectedVersions: Map<String, String> = emptyMap(),
+    /** 本地已下载布局版本：layoutId → version */
+    val downloadedVersions: Map<String, String> = emptyMap(),
     /** 选中的分类标签：null 表示全部 */
     val selectedTag: String? = null,
     /** 当前已应用的布局 id / 版本 */
@@ -57,6 +64,10 @@ data class LayoutMarketUiState(
                 item.layout.tags.isEmpty() ||
                 item.layout.tags.any { it == selectedTag }
         }
+
+    /** 已下载布局列表（按下载版本本地存在为准）。 */
+    val downloadedLayouts: List<MarketLayoutItem>
+        get() = layouts.filter { it.downloaded }
 }
 
 class LayoutMarketViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,17 +77,23 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
     val uiState: StateFlow<LayoutMarketUiState> = _uiState.asStateFlow()
 
     init {
+        refreshAppliedState()
+        loadLayouts()
+    }
+
+    /** 从本地偏好刷新当前应用布局状态。 */
+    private fun refreshAppliedState() {
         val appliedFiles = SettingsPreferences.getAppliedLayoutFiles(context)
+        val appliedId = SettingsPreferences.getAppliedLayoutId(context)
         _uiState.update {
             it.copy(
-                appliedLayoutId = SettingsPreferences.getAppliedLayoutId(context),
+                appliedLayoutId = appliedId,
                 appliedVersion = SettingsPreferences.getAppliedLayoutVersion(context),
-                hasAppliedLayout = SettingsPreferences.getAppliedLayoutId(context).isNotBlank() ||
+                hasAppliedLayout = appliedId.isNotBlank() ||
                     appliedFiles.isNotEmpty() ||
-                    java.io.File(context.filesDir, "rime/xime.custom.yaml").isFile,
+                    File(context.filesDir, "rime/xime.custom.yaml").isFile,
             )
         }
-        loadLayouts()
     }
 
     /** 加载/刷新布局列表。 */
@@ -84,16 +101,22 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
         if (_uiState.value.isLoading && _uiState.value.layouts.isNotEmpty()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            refreshAppliedState()
             val appliedId = _uiState.value.appliedLayoutId
             val appliedVersions = if (appliedId.isBlank()) emptyMap()
             else mapOf(appliedId to _uiState.value.appliedVersion)
+            val downloadedVersions = withContext(Dispatchers.IO) {
+                MarketVersionStore.getAllLayoutVersions(context)
+                    .filterKeys { LayoutStore.isDownloaded(context, it) }
+            }
             val installedSchemaIds = withContext(Dispatchers.IO) {
                 SchemaManager.discoverSchemas(context).map { it.schemaId }.toSet()
             }
             val result = XimeIndexSource.fetchLayouts(
                 context = context,
                 appVersion = BuildConfig.VERSION_NAME,
-                installedVersions = appliedVersions,
+                downloadedVersions = downloadedVersions,
+                appliedVersions = appliedVersions,
                 installedSchemaIds = installedSchemaIds,
             )
             result.onSuccess { fetch ->
@@ -110,6 +133,7 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
                         isLoading = false,
                         source = fetch.source,
                         selectedVersions = mergedSel,
+                        downloadedVersions = downloadedVersions,
                         toastMessage = if (manual) tr(R.string.s_yishuaxin_laiyuan, fetch.source) else it.toastMessage,
                     )
                 }
@@ -138,47 +162,108 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
 
     fun clearToast() = _uiState.update { it.copy(toastMessage = null) }
 
-    /** 应用布局（覆盖当前 xime.custom.yaml，不保留备份）。[version] 为空取 resolvedVersion。 */
-    fun applyLayout(item: MarketLayoutItem, version: String? = null) {
-        if (_uiState.value.installingId != null) return
+    /** 下载布局包到本地（可下载多个，不影响当前已应用布局）。 */
+    fun downloadLayout(item: MarketLayoutItem, version: String? = null) {
+        if (_uiState.value.downloadingId != null) {
+            showToast(tr(R.string.s_youqitabuju_zhengzaixiazai))
+            return
+        }
+        if (!item.compatible) {
+            showToast(tr(R.string.s_xu_app, item.minAppVersion))
+            return
+        }
         val layout = item.layout
         val targetVersion = version
             ?: _uiState.value.selectedVersions[layout.id]
-            ?: layout.resolvedVersion()?.version.orEmpty()
+            ?: layout.resolvedVersion()?.version
+            ?: layout.currentVersion
+        if (targetVersion.isBlank()) {
+            showToast(tr(R.string.s_wukeyongbanben))
+            return
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(installingId = layout.id, installProgress = 0f) }
-            val result = XimeIndexSource.installLayout(
+            _uiState.update { it.copy(downloadingId = layout.id, downloadProgress = 0f) }
+            val result = XimeIndexSource.downloadLayout(
                 context = context,
                 layout = layout,
-                version = targetVersion.takeIf { it.isNotBlank() },
+                version = targetVersion,
                 onDownloadProgress = { read, total ->
                     if (total > 0) {
-                        _uiState.update { it.copy(installProgress = read.toFloat() / total) }
+                        _uiState.update {
+                            it.copy(downloadProgress = (read.toFloat() / total).coerceIn(0f, 1f))
+                        }
                     }
                 },
             )
             if (result.success) {
-                SettingsPreferences.setAppliedLayout(context, layout.id, targetVersion, result.files)
+                withContext(Dispatchers.IO) {
+                    MarketVersionStore.setLayoutVersion(
+                        context, layout.id, targetVersion, layout.name.ifBlank { layout.id },
+                    )
+                }
+                MarketUpdateChecker.refreshNow(context)
+                _uiState.update { st ->
+                    st.copy(
+                        downloadingId = null,
+                        downloadProgress = 0f,
+                        downloadedVersions = st.downloadedVersions + (layout.id to targetVersion),
+                        selectedVersions = st.selectedVersions + (layout.id to targetVersion),
+                        layouts = st.layouts.map {
+                            if (it.layout.id == layout.id) it.copy(downloadedVersion = targetVersion) else it
+                        },
+                        toastMessage = tr(R.string.s_yixiazai_2, layout.name.ifBlank { layout.id }),
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        downloadingId = null,
+                        downloadProgress = 0f,
+                        toastMessage = result.failureReason ?: tr(R.string.s_xiazaishibai_3),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 应用已下载的布局包（本地解压到 rime，不联网）。 */
+    fun applyLayout(item: MarketLayoutItem) = applyLayout(item.layout.id)
+
+    fun applyLayout(layoutId: String) {
+        if (_uiState.value.installingId != null) return
+        val downloadedVersion = _uiState.value.downloadedVersions[layoutId]
+            ?: _uiState.value.layouts.firstOrNull { it.layout.id == layoutId }?.downloadedVersion
+        if (downloadedVersion.isNullOrBlank() || !LayoutStore.isDownloaded(context, layoutId)) {
+            showToast(tr(R.string.s_qingxianxiazai_buju))
+            return
+        }
+        val layoutName = _uiState.value.layouts.firstOrNull { it.layout.id == layoutId }
+            ?.layout?.name?.ifBlank { layoutId } ?: layoutId
+        viewModelScope.launch {
+            _uiState.update { it.copy(installingId = layoutId) }
+            val result = XimeIndexSource.applyDownloadedLayout(context, layoutId)
+            if (result.success) {
+                SettingsPreferences.setAppliedLayout(context, layoutId, downloadedVersion, result.files)
                 reloadKeyboardConfig()
                 MarketUpdateChecker.refreshNow(context)
                 _uiState.update { state ->
                     state.copy(
                         installingId = null,
-                        installProgress = 0f,
-                        appliedLayoutId = layout.id,
-                        appliedVersion = targetVersion,
+                        appliedLayoutId = layoutId,
+                        appliedVersion = downloadedVersion,
                         hasAppliedLayout = true,
                         layouts = state.layouts.map {
-                            if (it.layout.id == layout.id) it.copy(installedVersion = targetVersion) else it
+                            it.copy(
+                                appliedVersion = if (it.layout.id == layoutId) downloadedVersion else null,
+                            )
                         },
-                        toastMessage = tr(R.string.s_yiyingyong_2, layout.name.ifBlank { layout.id }),
+                        toastMessage = tr(R.string.s_yiyingyong_2, layoutName),
                     )
                 }
             } else {
                 _uiState.update {
                     it.copy(
                         installingId = null,
-                        installProgress = 0f,
                         toastMessage = result.failureReason ?: tr(R.string.s_yingyongshibai),
                     )
                 }
@@ -186,7 +271,7 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    /** 恢复默认：删除当前布局写入的文件并重载。 */
+    /** 恢复默认：删除当前布局写入的文件并重载；已下载布局包保留。 */
     fun resetLayout() {
         if (!_uiState.value.hasAppliedLayout && _uiState.value.appliedLayoutId.isBlank()) return
         if (_uiState.value.installingId != null) return
@@ -204,7 +289,7 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
                     appliedLayoutId = "",
                     appliedVersion = "",
                     hasAppliedLayout = false,
-                    layouts = state.layouts.map { it.copy(installedVersion = null) },
+                    layouts = state.layouts.map { it.copy(appliedVersion = null) },
                     toastMessage = tr(R.string.s_yihuifumoren),
                 )
             }
@@ -216,4 +301,6 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
         KeysConfigHelper.loadConfig(context)
         KeyboardThemes.reload(context)
     }
+
+    private fun showToast(message: String) = _uiState.update { it.copy(toastMessage = message) }
 }

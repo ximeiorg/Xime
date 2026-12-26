@@ -44,6 +44,7 @@ fun SettingsScreen(
                 onNavigateToLayoutDisplay = { navController.navigate(SettingsRoutes.LayoutDisplay) },
                 onNavigateToDictionary = { navController.navigate(SettingsRoutes.Dictionary) },
                 onNavigateToPlugins = { navController.navigate(SettingsRoutes.Plugins) },
+                onNavigateToLayoutLocal = { navController.navigate(SettingsRoutes.LayoutLocal) },
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
                 onNavigateToSmartPrediction = { navController.navigate(SettingsRoutes.SmartPrediction) },
                 onNavigateToCorrection = { navController.navigate(SettingsRoutes.Correction) },
@@ -67,7 +68,7 @@ fun SettingsScreen(
                     }
                     onWizardBack()
                 },
-                onNavigateToMarket = { navController.navigate(SettingsRoutes.Market) },
+                onNavigateToMarket = { navController.navigate(SettingsRoutes.MarketSchemes) },
                 onNavigateToRimeFileBrowser = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
                 onNavigateToSchemaDictBrowser = { navController.navigate(SettingsRoutes.SchemaDictBrowser) },
                 onNavigateToImported = { navController.navigate(SettingsRoutes.SchemaLocal) },
@@ -92,6 +93,26 @@ fun SettingsScreen(
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
             )
         }
+        composable(SettingsRoutes.MarketSchemes) {
+            MarketHubContent(
+                onBack = { navController.popBackStack() },
+                onNavigateToDetail = { schemeId ->
+                    navController.navigate("schema_market_detail/$schemeId")
+                },
+                onNavigateToModelDetail = { modelId ->
+                    navController.navigate("model_market_detail/$modelId")
+                },
+                onNavigateToPluginDetail = { pluginId ->
+                    navController.navigate("plugin_market_detail/$pluginId")
+                },
+                onNavigateToLayoutDetail = { layoutId ->
+                    navController.navigate("layout_market_detail/$layoutId")
+                },
+                onNavigateToLocal = { navController.navigate(SettingsRoutes.SchemaLocal) },
+                onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
+                initialTab = 1,
+            )
+        }
         composable(SettingsRoutes.SchemaLocal) {
             SchemaLocalContent(
                 onBack = { navController.popBackStack() },
@@ -101,6 +122,12 @@ fun SettingsScreen(
             ModelLocalContent(
                 onBack = { navController.popBackStack() },
                 onNavigateToMarket = { navController.navigate(SettingsRoutes.MarketModel) },
+            )
+        }
+        composable(SettingsRoutes.LayoutLocal) {
+            LayoutLocalContent(
+                onBack = { navController.popBackStack() },
+                onNavigateToMarket = { navController.navigate(SettingsRoutes.MarketLayouts) },
             )
         }
         composable(
@@ -309,7 +336,7 @@ fun SettingsScreen(
                 },
                 onNavigateToLocal = { navController.navigate(SettingsRoutes.SchemaLocal) },
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
-                initialTab = 1,
+                initialTab = 2,
             )
         }
         composable(SettingsRoutes.MarketPlugins) {
@@ -329,7 +356,7 @@ fun SettingsScreen(
                 },
                 onNavigateToLocal = { navController.navigate(SettingsRoutes.SchemaLocal) },
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
-                initialTab = 2,
+                initialTab = 3,
             )
         }
         composable(SettingsRoutes.MarketLayouts) {
@@ -349,7 +376,7 @@ fun SettingsScreen(
                 },
                 onNavigateToLocal = { navController.navigate(SettingsRoutes.SchemaLocal) },
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
-                initialTab = 3,
+                initialTab = 4,
             )
         }
         composable(SettingsRoutes.LogViewer) {

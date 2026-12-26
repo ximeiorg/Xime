@@ -88,6 +88,7 @@ fun SettingsMainContent(
     onNavigateToLayoutDisplay: () -> Unit,
     onNavigateToDictionary: () -> Unit,
     onNavigateToPlugins: () -> Unit,
+    onNavigateToLayoutLocal: () -> Unit = {},
     onNavigateToModelLocal: () -> Unit = {},
     onNavigateToSmartPrediction: () -> Unit,
     onNavigateToCorrection: () -> Unit = {},
@@ -321,6 +322,30 @@ fun SettingsMainContent(
                         onClick = onNavigateToPlugins,
                         showArrow = true
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.TwoTone.Keyboard,
+                        title = tr(R.string.s_bujuguanli),
+                        subtitle = tr(R.string.s_bujuguanli_shuoming),
+                        onClick = onNavigateToLayoutLocal,
+                        showArrow = true
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.TwoTone.Straighten,
+                        title = tr(R.string.s_moxingguanli),
+                        subtitle = tr(R.string.s_guanlibendixiazaidezhinengmoxing),
+                        onClick = onNavigateToModelLocal,
+                        showArrow = true
+                    )
                 })
             }
 
@@ -343,19 +368,6 @@ fun SettingsMainContent(
                         title = tr(R.string.s_zhinengjiucuo_shiyanxing),
                         subtitle = tr(R.string.s_ancuoxianglinjianshigeichujiuz_834ec),
                         onClick = onNavigateToCorrection,
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    // 模型文件管理跟随使用它的智能能力（联想 / 纠错）放在一处
-                    SettingsItem(
-                        icon = Icons.TwoTone.Straighten,
-                        title = tr(R.string.s_moxingguanli),
-                        subtitle = tr(R.string.s_guanlibendixiazaidezhinengmoxing),
-                        onClick = onNavigateToModelLocal,
                         showArrow = true
                     )
                     HorizontalDivider(
