@@ -238,7 +238,8 @@ fun KeyboardView(
     val kbColors = KeysConfigHelper.getKeyboardColors()
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
-    val keyBgImage = rememberKeyBackgroundImage(state.isDarkTheme)
+    val keyBgImage = rememberKeyBackgroundImage(state.isDarkTheme, state.themeId)
+    val specialKeyBgImage = rememberSpecialKeyBackgroundImage(state.isDarkTheme)
     val longToColor: (Long) -> androidx.compose.ui.graphics.Color = { if (it > 0xFFFFFF) androidx.compose.ui.graphics.Color(it) else androidx.compose.ui.graphics.Color(0xFF000000 or it) }
     val keyboardBgColor = KeyboardThemes.getKeyboardBackgroundColor(state.themeId, state.isDarkTheme)
     // 键帽不透明度：用配置里已按深浅主题解析好的值（浮动键盘一律不透明）
@@ -304,7 +305,10 @@ fun KeyboardView(
         onDragEnd = { callbacks.onFloatingKeyboardDragEnd?.invoke() },
         onCardPositioned = onCardPositioned,
     ) {
-    CompositionLocalProvider(LocalKeyBackgroundImage provides keyBgImage) {
+    CompositionLocalProvider(
+        LocalKeyBackgroundImage provides keyBgImage,
+        LocalSpecialKeyBackgroundImage provides specialKeyBgImage,
+    ) {
     Box(
         modifier = contentModifier.onSizeChanged { size ->
             measuredWidthDp = with(densityForMeasure) { size.width.toDp().value.roundToInt() }

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
@@ -96,6 +97,13 @@ internal fun rememberCandidateIconPainter(
 @Composable
 internal fun rememberCustomKeyIconPainter(src: String?, sizeDp: Dp = IconButtonGlyphSize): AsyncImagePainter? {
     val painter = rememberCandidateIconPainter(src, maxWidthDp = sizeDp, heightDp = sizeDp)
+    return painter?.takeIf { it.state is AsyncImagePainter.State.Success }
+}
+
+/** 宽幅键面插画（如空格键兔子）：按 320x96dp 目标栅格化，资源加载成功后返回 painter。 */
+@Composable
+internal fun rememberCustomKeyArtPainter(src: String?): AsyncImagePainter? {
+    val painter = rememberCandidateIconPainter(src, maxWidthDp = 320.dp, heightDp = 96.dp)
     return painter?.takeIf { it.state is AsyncImagePainter.State.Success }
 }
 

@@ -4,6 +4,7 @@ import com.kingzcheung.xime.i18n.tr
 
 import android.annotation.SuppressLint
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -83,6 +84,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -948,7 +950,13 @@ internal fun FunctionKeyCell(id: String, env: QwertyRowEnv, modifier: Modifier) 
     val style = keyStyleOverride(env.section, id, env.isAsciiMode, env.isDarkTheme)
     val keyEnv = env.withKeyStyle(style)
     val radius = style.cornerRadius ?: LocalKeyCornerRadius.current
-    CompositionLocalProvider(LocalKeyCornerRadius provides radius) {
+    val regularImage = LocalKeyBackgroundImage.current
+    val specialImage = LocalSpecialKeyBackgroundImage.current
+    CompositionLocalProvider(
+        LocalKeyCornerRadius provides radius,
+        // 功能键使用独立键帽积雪造型；未配置时沿用普通键帽图
+        LocalKeyBackgroundImage provides (specialImage ?: regularImage),
+    ) {
         when (id) {
             "shift" -> ShiftCell(keyEnv, modifier)
             "caps" -> CapsCell(keyEnv, modifier)
@@ -1268,6 +1276,7 @@ private fun SpaceCell(env: QwertyRowEnv, modifier: Modifier) {
         isSttEnabled = env.isSttEnabled,
         isVoiceMode = env.isVoiceMode,
         voiceSticky = env.isVoiceSticky,
+        customIconSrc = spaceBinding?.icon,
         keyBackgroundColor = env.keyBackgroundColor,
         keyTextColor = env.keyTextColor,
         shadowEnabled = env.shadowEnabled,
@@ -1306,8 +1315,11 @@ private fun EnterCell(env: QwertyRowEnv, modifier: Modifier) {
     val enterLongPressConfig = enterBinding?.longPress
     val enterLongPressItems = enterLongPressConfig?.let { KeysConfigHelper.longPressDisplayItems(it) }?.ifEmpty { null }
     val enterLongPressMap = enterLongPressConfig?.let { KeysConfigHelper.longPressActionMap(it) }
+    val customEnterIcon = rememberCustomKeyIconPainter(enterBinding?.icon ?: enterAction.icon)
     SwipeableKeyButton(
         text = enterAction.label.ifEmpty { env.enterKeyText },
+        icon = customEnterIcon,
+        iconSize = 25.dp,
         onClick = { invokeKeyAction(enterAction, env.onKeyPress, env.onCommitText, env.onGestureAction) },
         backgroundColor = env.specialKeyBackgroundColor,
         textColor = env.specialKeyTextColor,
@@ -1899,6 +1911,10 @@ fun KeyboardRowWithConfig(
                     selectedLabel, longPressGestureMap, onKeyPress, onCommitText, onGestureAction)
             } }
 
+            // 按键级图标（自定义键可用 icon 覆盖键面文字）
+            val customKeyIcon = rememberCustomKeyIconPainter(
+                KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.icon
+            )
             // 按键级外观覆盖（圆角 / 背景 / 文字颜色）；未配置时用行级默认
             val keyStyle = keyStyleOverride("qwerty", key, isAsciiMode, isDarkTheme)
             val keyBackground = keyStyle.background ?: config.keyBackgroundColor
@@ -1939,6 +1955,7 @@ fun KeyboardRowWithConfig(
                 SwipeableKeyButton(
                     layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                     text = displayText,
+                    icon = customKeyIcon,
                     // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）
                     pressText = displayText.takeIf { tapAction?.bubble ?: true },
                     onClick = onClick,
@@ -2264,6 +2281,7 @@ private fun SpaceKey(
     isSttEnabled: Boolean,
     isVoiceMode: Boolean,
     voiceSticky: Boolean,
+    customIconSrc: String? = null,
     keyBackgroundColor: Color,
     keyTextColor: Color,
     shadowEnabled: Boolean,
@@ -2306,6 +2324,7 @@ private fun SpaceKey(
     val drawShadow = keyShadowEnabled(shadowEnabled)
     val shadowModifier = keyCapShadowModifier(drawShadow, keyBackgroundColor, shadowElevation, shadowShapeRadius)
     val keyFontFamily = AppFonts.keyFontFamily
+    val customArt = rememberCustomKeyArtPainter(customIconSrc)
 
     Box(
         modifier = modifier
@@ -2465,6 +2484,14 @@ private fun SpaceKey(
         contentAlignment = Alignment.Center
     ) {
         when {
+            customArt != null && !voiceSticky && !isVoiceMode -> {
+                Image(
+                    painter = customArt,
+                    contentDescription = tr(R.string.s_kongge),
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             voiceSticky -> {
                 Text(
                     text = tr(R.string.s_qingchujieshuyuyin),

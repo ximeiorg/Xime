@@ -87,6 +87,28 @@ class KeyboardKeyConfigTest {
     }
 
     @Test
+    fun `解析功能键专用键帽背景图与暗色变体`() {
+        val cfg = parse(
+            "key:\n  background_image_special: themes/snow/key_fn.9.png\n" +
+                "  background_image_special_dark: themes/snow/key_fn_dark.9.png"
+        )!!
+        assertEquals("themes/snow/key_fn.9.png", cfg.backgroundImageSpecial)
+        assertEquals("themes/snow/key_fn_dark.9.png", cfg.backgroundImageSpecialDark)
+    }
+
+    @Test
+    fun `功能键键帽背景图字段级合并`() {
+        val builtIn = KeyboardKeyPartial(
+            backgroundImageSpecial = "themes/a_fn.9.png",
+            backgroundImageSpecialDark = "themes/a_fn_dark.9.png",
+        )
+        val custom = KeyboardKeyPartial(backgroundImageSpecial = "themes/b_fn.9.png")
+        val merged = KeysConfigHelper.mergeKeyConfigs(custom, builtIn)
+        assertEquals("themes/b_fn.9.png", merged.backgroundImageSpecial)
+        assertEquals("themes/a_fn_dark.9.png", merged.backgroundImageSpecialDark)
+    }
+
+    @Test
     fun `键帽背景图字段级合并`() {
         val builtIn = KeyboardKeyPartial(backgroundImage = "themes/a.9.png", backgroundImageDark = "themes/a_dark.9.png")
         val custom = KeyboardKeyPartial(backgroundImage = "themes/b.9.png")
