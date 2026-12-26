@@ -449,21 +449,7 @@ private fun T9KeyboardContent(
 
     val density = LocalDensity.current
     val candidateDrawShadow = keyShadowEnabled(shadowEnabled)
-    val candidateShadowModifier = remember(candidateDrawShadow, shadowElevation, shadowShapeRadius, density, keyBackgroundColor) {
-        if (candidateDrawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(keyBackgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val candidateShadowModifier = keyCapShadowModifier(candidateDrawShadow, keyBackgroundColor, shadowElevation, shadowShapeRadius)
 
     // 布局由 xime.yaml keyboard.t9.layout 驱动（configVersion 感知热重载）；
     // 未配置时为内置默认，与历史硬编码布局一致（三列：左列/主区/右列）。
@@ -1124,21 +1110,7 @@ private fun ResetKey(
     val keyCornerRadius = LocalKeyCornerRadius.current
     val shape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
     val drawShadow = keyShadowEnabled(shadowEnabled)
-    val shadowModifier = remember(drawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (drawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val shadowModifier = keyCapShadowModifier(drawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
 
     Box(
         modifier = modifier
@@ -1214,21 +1186,7 @@ private fun T9SpaceKey(
     val currentOnSwipeUp by rememberUpdatedState(onSwipeUp)
     val density = LocalDensity.current
     val spaceDrawShadow = keyShadowEnabled(shadowEnabled)
-    val spaceShadowModifier = remember(spaceDrawShadow, shadowElevation, shadowShapeRadius, density, backgroundColor) {
-        if (spaceDrawShadow) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { shadowShapeRadius.toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx)
-                )
-            }
-        } else Modifier
-    }
+    val spaceShadowModifier = keyCapShadowModifier(spaceDrawShadow, backgroundColor, shadowElevation, shadowShapeRadius)
 
     Box(
         modifier = modifier
