@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -51,6 +54,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,7 +87,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -95,6 +102,9 @@ import com.kingzcheung.xime.model.ModelInfo
 import com.kingzcheung.xime.model.ModelVersion
 import com.kingzcheung.xime.plugin.ExtensionManager
 import com.kingzcheung.xime.plugin.core.runtime.PluginManager
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.kingzcheung.xime.settings.HomeSection
 import com.kingzcheung.xime.settings.MarketPlugin
 import com.kingzcheung.xime.settings.MarketLayoutItem
 import com.kingzcheung.xime.settings.MarketScheme
@@ -108,16 +118,17 @@ import com.kingzcheung.xime.viewmodel.ModelManagementUiState
 import com.kingzcheung.xime.viewmodel.LayoutMarketUiState
 import com.kingzcheung.xime.viewmodel.LayoutMarketViewModel
 import com.kingzcheung.xime.viewmodel.ModelManagementViewModel
+import com.kingzcheung.xime.viewmodel.MarketHomeViewModel
 import com.kingzcheung.xime.viewmodel.ModelItemState
 import com.kingzcheung.xime.viewmodel.PluginMarketUiState
 import com.kingzcheung.xime.viewmodel.PluginMarketViewModel
 import com.kingzcheung.xime.viewmodel.SchemaMarketUiState
 import com.kingzcheung.xime.viewmodel.SchemaMarketViewModel
+import kotlinx.coroutines.delay
 
 /**
- * 扩展商店：商店式统一入口。
- * 一级导航 Tab（方案 / 模型），二级分类 chips 过滤，列表使用商店卡片，下拉刷新。
- * 插件 Tab 待插件市场索引完成后接入。
+ * 扩展商店：应用商店式统一页面。
+ * 由 home.yaml 驱动轮播 / 分类 / 区块；分类切换后展示对应类型的完整列表。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,12 +140,18 @@ fun MarketHubContent(
     onNavigateToLayoutDetail: (String) -> Unit = {},
     onNavigateToLocal: () -> Unit = {},
     onNavigateToModelLocal: () -> Unit = {},
+    /** 兼容原有入口：1 方案 / 2 模型 / 3 插件 / 4 布局（对应 home.yaml 分类 id）。 */
     initialTab: Int = 0,
 ) {
     val context = LocalContext.current
-    // NavHost 跳到详情再返回时组合会被销毁重建：用 rememberSaveable 记住当前 Tab，
-    // 否则会回落 initialTab（方案页）。
-    var tabIndex by rememberSaveable { mutableIntStateOf(initialTab) }
+    val initialCategoryId = when (initialTab) {
+        1 -> "schemes"
+        2 -> "models"
+        3 -> "plugins"
+        4 -> "layouts"
+        else -> null
+    }
+    var selectedCategoryId by rememberSaveable { mutableStateOf(initialCategoryId) }
 
     // 逛商店期间可能安装/更新扩展：清除可更新计数的节流时间戳并触发一次刷新，
     // 返回设置主页时角标会绕过节流强制重算，不残留过期计数
@@ -142,8 +159,19 @@ fun MarketHubContent(
         MarketUpdateChecker.invalidate(context)
         MarketUpdateChecker.maybeRefresh(context)
     }
-    // 四个 Tab 的更新角标与设置主页入口角标同源（MarketUpdateChecker 分市场计数）
+    // 分类更新角标与设置主页入口角标同源（MarketUpdateChecker 分市场计数）
     val marketUpdates by MarketUpdateChecker.summary.collectAsStateWithLifecycle()
+
+    val homeViewModel: MarketHomeViewModel = viewModel()
+    val schemaViewModel: SchemaMarketViewModel = viewModel()
+    val modelViewModel: ModelManagementViewModel = viewModel()
+    val pluginViewModel: PluginMarketViewModel = viewModel()
+    val layoutViewModel: LayoutMarketViewModel = viewModel()
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+
+    val activeCategory = homeState.home.categories.firstOrNull { it.id == selectedCategoryId }
+        ?: homeState.home.categories.firstOrNull { it.type.isBlank() && it.tag.isBlank() }
+    val activeType = activeCategory?.type.orEmpty().lowercase()
 
     Scaffold(
         topBar = {
@@ -155,10 +183,11 @@ fun MarketHubContent(
                     }
                 },
                 actions = {
-                    if (tabIndex == 0 || tabIndex == 1) {
-                        TextButton(
-                            onClick = if (tabIndex == 0) onNavigateToLocal else onNavigateToModelLocal,
-                        ) {
+                    when (activeType) {
+                        "scheme" -> TextButton(onClick = onNavigateToLocal) {
+                            Text(tr(R.string.s_bendiguanli), style = MaterialTheme.typography.labelMedium)
+                        }
+                        "model" -> TextButton(onClick = onNavigateToModelLocal) {
                             Text(tr(R.string.s_bendiguanli), style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -170,62 +199,647 @@ fun MarketHubContent(
             )
         },
     ) { padding ->
-        Column(
+        HomeMarketTab(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-        ) {
-            PrimaryTabRow(selectedTabIndex = tabIndex) {
-                Tab(
-                    selected = tabIndex == 0,
-                    onClick = { tabIndex = 0 },
-                    text = {
-                        TabUpdateBadge(count = marketUpdates.schemeUpdates) {
-                            Text(tr(R.string.s_fangan))
-                        }
-                    },
-                )
-                Tab(
-                    selected = tabIndex == 1,
-                    onClick = { tabIndex = 1 },
-                    text = {
-                        TabUpdateBadge(count = marketUpdates.modelUpdates) {
-                            Text(tr(R.string.s_moxing))
-                        }
-                    },
-                )
-                Tab(
-                    selected = tabIndex == 2,
-                    onClick = { tabIndex = 2 },
-                    text = {
-                        TabUpdateBadge(count = marketUpdates.pluginUpdates) {
-                            Text(tr(R.string.s_chajian))
-                        }
-                    },
-                )
-                Tab(
-                    selected = tabIndex == 3,
-                    onClick = { tabIndex = 3 },
-                    text = {
-                        TabUpdateBadge(count = marketUpdates.layoutUpdates) {
-                            Text(tr(R.string.s_buju))
-                        }
-                    },
+            homeViewModel = homeViewModel,
+            schemaViewModel = schemaViewModel,
+            modelViewModel = modelViewModel,
+            pluginViewModel = pluginViewModel,
+            layoutViewModel = layoutViewModel,
+            selectedCategoryId = selectedCategoryId,
+            onSelectCategory = { selectedCategoryId = it },
+            marketUpdates = marketUpdates,
+            onNavigateToDetail = onNavigateToDetail,
+            onNavigateToModelDetail = onNavigateToModelDetail,
+            onNavigateToPluginDetail = onNavigateToPluginDetail,
+            onNavigateToLayoutDetail = onNavigateToLayoutDetail,
+        )
+    }
+}
+
+/* ------------------------------- 首页 Tab ------------------------------- */
+
+private sealed interface HomeEntry {
+    val key: String
+    val type: String
+    val title: String
+    val subtitle: String
+    val tags: List<String>
+}
+
+private data class HomeSchemeEntry(val item: MarketSchemeItem) : HomeEntry {
+    override val key get() = "scheme:${item.scheme.id}"
+    override val type get() = "scheme"
+    override val title get() = item.scheme.name.ifEmpty { item.scheme.id }
+    override val subtitle get() = item.scheme.description
+    override val tags get() = item.scheme.tags
+}
+
+private data class HomeModelEntry(val item: ModelItemState) : HomeEntry {
+    override val key get() = "model:${item.model.id}"
+    override val type get() = "model"
+    override val title get() = item.model.name.ifEmpty { item.model.id }
+    override val subtitle get() = item.model.description
+    override val tags get() = emptyList<String>()
+}
+
+private data class HomePluginEntry(val item: MarketPluginItem) : HomeEntry {
+    override val key get() = "plugin:${item.plugin.id}"
+    override val type get() = "plugin"
+    override val title get() = item.plugin.name.ifEmpty { item.plugin.id }
+    override val subtitle get() = item.plugin.description
+    override val tags get() = item.plugin.tags
+}
+
+private data class HomeLayoutEntry(val item: MarketLayoutItem) : HomeEntry {
+    override val key get() = "layout:${item.layout.id}"
+    override val type get() = "layout"
+    override val title get() = item.layout.name.ifEmpty { item.layout.id }
+    override val subtitle get() = item.layout.description
+    override val tags get() = item.layout.tags
+}
+
+private fun findHomeEntry(
+    type: String,
+    id: String,
+    schemaState: SchemaMarketUiState,
+    modelState: ModelManagementUiState,
+    pluginState: PluginMarketUiState,
+    layoutState: LayoutMarketUiState,
+): HomeEntry? = when (type.trim().lowercase()) {
+    "scheme" -> schemaState.schemes.firstOrNull { it.scheme.id == id }?.let(::HomeSchemeEntry)
+    "model" -> modelState.models.firstOrNull { it.model.id == id }?.let(::HomeModelEntry)
+    "plugin" -> pluginState.plugins.firstOrNull { it.plugin.id == id }?.let(::HomePluginEntry)
+    "layout" -> layoutState.layouts.firstOrNull { it.layout.id == id }?.let(::HomeLayoutEntry)
+    else -> null
+}
+
+private fun resolveHomeSection(
+    section: HomeSection,
+    schemaState: SchemaMarketUiState,
+    modelState: ModelManagementUiState,
+    pluginState: PluginMarketUiState,
+    layoutState: LayoutMarketUiState,
+): List<HomeEntry> {
+    val query = section.query
+    val sectionType = section.type.ifBlank { query?.type.orEmpty() }
+    if (section.items.isNotEmpty()) {
+        return section.items.mapNotNull { id ->
+            findHomeEntry(sectionType, id, schemaState, modelState, pluginState, layoutState)
+        }
+    }
+    if (query == null) return emptyList()
+    val type = query.type.ifBlank { sectionType }
+    val all: List<HomeEntry> = when (type.trim().lowercase()) {
+        "scheme" -> schemaState.schemes.map(::HomeSchemeEntry)
+        "model" -> modelState.models.map(::HomeModelEntry)
+        "plugin" -> pluginState.plugins.map(::HomePluginEntry)
+        "layout" -> layoutState.layouts.map(::HomeLayoutEntry)
+        else -> return emptyList()
+    }
+    val filtered = if (query.tag.isBlank()) all else all.filter { query.tag in it.tags }
+    return if (query.limit > 0) filtered.take(query.limit) else filtered
+}
+
+@Composable
+private fun HomeBannerCarousel(
+    banners: List<com.kingzcheung.xime.settings.HomeBanner>,
+    onBannerClick: (com.kingzcheung.xime.settings.HomeBanner) -> Unit,
+) {
+    if (banners.isEmpty()) return
+    val context = LocalContext.current
+    val pagerState = rememberPagerState(pageCount = { banners.size })
+    if (banners.size > 1) {
+        LaunchedEffect(banners.size) {
+            while (true) {
+                delay(4500)
+                if (!pagerState.isScrollInProgress) {
+                    pagerState.animateScrollToPage((pagerState.currentPage + 1) % banners.size)
+                }
+            }
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            pageSpacing = 10.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val banner = banners[page]
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onBannerClick(banner) },
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(banner.image).crossfade(true).build(),
+                    contentDescription = banner.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            when (tabIndex) {
-                0 -> SchemesMarketTab(
+        }
+        if (banners.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(banners.size) { index ->
+                    val active = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(6.dp)
+                            .width(if (active) 18.dp else 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionHeader(title: String, subtitle: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (subtitle.isNotBlank()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = settingsSecondaryColor(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeEntryRow(
+    entry: HomeEntry,
+    schemaState: SchemaMarketUiState,
+    modelState: ModelManagementUiState,
+    pluginState: PluginMarketUiState,
+    layoutState: LayoutMarketUiState,
+    schemaViewModel: SchemaMarketViewModel,
+    modelViewModel: ModelManagementViewModel,
+    pluginViewModel: PluginMarketViewModel,
+    layoutViewModel: LayoutMarketViewModel,
+    onNavigateToDetail: (String) -> Unit,
+    onNavigateToModelDetail: (String) -> Unit,
+    onNavigateToPluginDetail: (String) -> Unit,
+    onNavigateToLayoutDetail: (String) -> Unit,
+) {
+    when (entry) {
+        is HomeSchemeEntry -> {
+            val item = entry.item
+            val scheme = item.scheme
+            val (iconContainer, iconContent) = schemeCategoryColors(scheme.tags.firstOrNull())
+            MarketStoreRowContent(
+                icon = schemeCategoryIcon(scheme.tags.firstOrNull()),
+                iconContainerColor = iconContainer,
+                iconContentColor = iconContent,
+                title = entry.title,
+                subtitle = entry.subtitle,
+                metaLine = buildString {
+                    if (scheme.author.isNotEmpty()) append(tr(R.string.s_zuozhe_2, scheme.author))
+                },
+                onCardClick = { onNavigateToDetail(scheme.id) },
+                trailing = {
+                    SchemeTrailingButton(
+                        item = item,
+                        uiState = schemaState,
+                        onDownload = { schemaViewModel.downloadScheme(item) },
+                        onUpdate = { schemaViewModel.updateScheme(item) },
+                    )
+                },
+            )
+        }
+
+        is HomeModelEntry -> {
+            val item = entry.item
+            val (iconContainer, iconContent) = modelCategoryColors(item.model.category)
+            MarketStoreRowContent(
+                icon = modelCategoryIcon(item.model.category),
+                iconContainerColor = iconContainer,
+                iconContentColor = iconContent,
+                title = entry.title,
+                subtitle = entry.subtitle.ifEmpty { item.model.id },
+                metaLine = buildString {
+                    append(modelCategoryLabel(item.model.category))
+                    val sizeLabel = if (item.isDownloaded && item.diskSize > 0) {
+                        modelFormatSize(item.diskSize)
+                    } else item.model.size.ifEmpty { null }?.let { tr(R.string.s_yue, it) }
+                    if (sizeLabel != null) append("  ·  $sizeLabel")
+                },
+                onCardClick = { onNavigateToModelDetail(item.model.id) },
+                trailing = {
+                    ModelTrailingButton(
+                        item = item,
+                        onDownload = { modelViewModel.downloadModel(item.model.id) },
+                    )
+                },
+            )
+        }
+
+        is HomePluginEntry -> {
+            val item = entry.item
+            val (iconContainer, iconContent) = pluginCategoryColors(item.plugin.pluginType)
+            MarketStoreRowContent(
+                icon = pluginCategoryIcon(item.plugin.pluginType),
+                iconText = item.plugin.icon,
+                iconContainerColor = iconContainer,
+                iconContentColor = iconContent,
+                title = entry.title,
+                subtitle = entry.subtitle,
+                metaLine = buildString {
+                    if (item.plugin.author.isNotEmpty()) append(tr(R.string.s_zuozhe_2, item.plugin.author))
+                    val typeLabel = pluginCategoryLabel(item.plugin.pluginType)
+                    if (typeLabel.isNotEmpty()) {
+                        if (isNotEmpty()) append("  ·  ")
+                        append(typeLabel)
+                    }
+                },
+                onCardClick = { onNavigateToPluginDetail(item.plugin.id) },
+                trailing = {
+                    PluginTrailingButton(
+                        item = item,
+                        uiState = pluginState,
+                        onDownload = { pluginViewModel.downloadPlugin(item.plugin.id) },
+                    )
+                },
+            )
+        }
+
+        is HomeLayoutEntry -> {
+            val item = entry.item
+            val layout = item.layout
+            MarketStoreRowContent(
+                icon = Icons.Outlined.Keyboard,
+                iconUrl = layout.cover.ifBlank { layout.screenshots.firstOrNull() },
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                title = entry.title,
+                subtitle = entry.subtitle,
+                metaLine = buildString {
+                    if (layout.author.isNotEmpty()) append(tr(R.string.s_zuozhe_2, layout.author))
+                    if (layout.license.isNotEmpty()) {
+                        if (isNotEmpty()) append("  ·  ")
+                        append(layout.license)
+                    }
+                },
+                onCardClick = { onNavigateToLayoutDetail(layout.id) },
+                trailing = {
+                    LayoutTrailingButton(
+                        item = item,
+                        downloading = layoutState.downloadingId == layout.id,
+                        downloadProgress = layoutState.downloadProgress,
+                        onDownload = { layoutViewModel.downloadLayout(item, layout.currentVersion) },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeEntryGroup(
+    entries: List<HomeEntry>,
+    schemaState: SchemaMarketUiState,
+    modelState: ModelManagementUiState,
+    pluginState: PluginMarketUiState,
+    layoutState: LayoutMarketUiState,
+    schemaViewModel: SchemaMarketViewModel,
+    modelViewModel: ModelManagementViewModel,
+    pluginViewModel: PluginMarketViewModel,
+    layoutViewModel: LayoutMarketViewModel,
+    onNavigateToDetail: (String) -> Unit,
+    onNavigateToModelDetail: (String) -> Unit,
+    onNavigateToPluginDetail: (String) -> Unit,
+    onNavigateToLayoutDetail: (String) -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column {
+            entries.forEachIndexed { index, entry ->
+                HomeEntryRow(
+                    entry = entry,
+                    schemaState = schemaState,
+                    modelState = modelState,
+                    pluginState = pluginState,
+                    layoutState = layoutState,
+                    schemaViewModel = schemaViewModel,
+                    modelViewModel = modelViewModel,
+                    pluginViewModel = pluginViewModel,
+                    layoutViewModel = layoutViewModel,
                     onNavigateToDetail = onNavigateToDetail,
+                    onNavigateToModelDetail = onNavigateToModelDetail,
+                    onNavigateToPluginDetail = onNavigateToPluginDetail,
+                    onNavigateToLayoutDetail = onNavigateToLayoutDetail,
                 )
-                1 -> ModelsMarketTab(
-                    onNavigateToDetail = onNavigateToModelDetail,
-                )
-                2 -> PluginsMarketTab(
-                    onNavigateToDetail = onNavigateToPluginDetail,
-                )
-                3 -> LayoutsMarketTab(
-                    onNavigateToDetail = onNavigateToLayoutDetail,
-                )
+                if (index != entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 82.dp, end = 14.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeMarketTab(
+    modifier: Modifier = Modifier,
+    homeViewModel: MarketHomeViewModel,
+    schemaViewModel: SchemaMarketViewModel,
+    modelViewModel: ModelManagementViewModel,
+    pluginViewModel: PluginMarketViewModel,
+    layoutViewModel: LayoutMarketViewModel,
+    selectedCategoryId: String?,
+    onSelectCategory: (String?) -> Unit,
+    marketUpdates: MarketUpdateChecker.Summary,
+    onNavigateToDetail: (String) -> Unit,
+    onNavigateToModelDetail: (String) -> Unit,
+    onNavigateToPluginDetail: (String) -> Unit,
+    onNavigateToLayoutDetail: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val schemaState by schemaViewModel.uiState.collectAsStateWithLifecycle()
+    val modelState by modelViewModel.uiState.collectAsStateWithLifecycle()
+    val pluginState by pluginViewModel.uiState.collectAsStateWithLifecycle()
+    val layoutState by layoutViewModel.uiState.collectAsStateWithLifecycle()
+
+    var isRefreshing by remember { mutableStateOf(false) }
+    val pullRefreshState = rememberPullToRefreshState()
+
+    fun refreshAll() {
+        isRefreshing = true
+        homeViewModel.loadHome(manual = true)
+        schemaViewModel.loadSchemes(manual = true)
+        modelViewModel.refresh()
+        pluginViewModel.refresh()
+        layoutViewModel.loadLayouts(manual = true)
+    }
+
+    LaunchedEffect(homeState.isLoading, schemaState.isLoading, modelState.isLoading, pluginState.isLoading, layoutState.isLoading) {
+        if (!homeState.isLoading && !schemaState.isLoading && !modelState.isLoading &&
+            !pluginState.isLoading && !layoutState.isLoading
+        ) {
+            isRefreshing = false
+        }
+    }
+
+    LaunchedEffect(homeState.toastMessage) {
+        homeState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            homeViewModel.clearToast()
+        }
+    }
+    LaunchedEffect(schemaState.toastMessage) {
+        schemaState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            schemaViewModel.clearToast()
+        }
+    }
+    LaunchedEffect(modelState.toastMessage) {
+        modelState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            modelViewModel.clearToast()
+        }
+    }
+    LaunchedEffect(pluginState.toastMessage) {
+        pluginState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            pluginViewModel.clearToast()
+        }
+    }
+    LaunchedEffect(layoutState.toastMessage) {
+        layoutState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            layoutViewModel.clearToast()
+        }
+    }
+
+    fun openItem(type: String, id: String) {
+        when (type.trim().lowercase()) {
+            "scheme" -> onNavigateToDetail(id)
+            "model" -> onNavigateToModelDetail(id)
+            "plugin" -> onNavigateToPluginDetail(id)
+            "layout" -> onNavigateToLayoutDetail(id)
+        }
+    }
+
+    val home = homeState.home
+    val categories = home.categories
+    val activeCategory = categories.firstOrNull { it.id == selectedCategoryId }
+        ?: categories.firstOrNull { it.type.isBlank() && it.tag.isBlank() }
+    val activeType = activeCategory?.type.orEmpty()
+    val activeTag = activeCategory?.tag.orEmpty()
+    val allFeed = activeType.isBlank() && activeTag.isBlank()
+    val showBanners = home.categories.isEmpty() || allFeed
+    val visibleSections: List<Pair<HomeSection, List<HomeEntry>>> = if (allFeed) {
+        home.sections.mapNotNull { section ->
+            val entries = resolveHomeSection(section, schemaState, modelState, pluginState, layoutState)
+            if (entries.isEmpty()) null else section to entries
+        }
+    } else {
+        emptyList()
+    }
+    val categoryEntries: List<HomeEntry> = if (allFeed) emptyList() else {
+        when (activeType.trim().lowercase()) {
+            "scheme" -> schemaState.schemes.map(::HomeSchemeEntry)
+            "model" -> modelState.models.map(::HomeModelEntry)
+            "plugin" -> pluginState.plugins.map(::HomePluginEntry)
+            "layout" -> layoutState.layouts.map(::HomeLayoutEntry)
+            else -> emptyList()
+        }.filter { activeTag.isBlank() || activeTag in it.tags }
+    }
+    val marketLoading = schemaState.isLoading || modelState.isLoading ||
+        pluginState.isLoading || layoutState.isLoading
+    val categoryBadges: Map<String, Int> = categories.associate { category ->
+        category.label to when (category.type.trim().lowercase()) {
+            "scheme" -> marketUpdates.schemeUpdates
+            "model" -> marketUpdates.modelUpdates
+            "plugin" -> marketUpdates.pluginUpdates
+            "layout" -> marketUpdates.layoutUpdates
+            else -> if (category.type.isBlank() && category.tag.isBlank()) marketUpdates.totalUpdates else 0
+        }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { refreshAll() },
+        state = pullRefreshState,
+        modifier = modifier,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when {
+                homeState.isLoading && home.banners.isEmpty() && home.sections.isEmpty() -> item {
+                    MarketCenterBox(
+                        modifier = Modifier.fillParentMaxSize(),
+                        content = { CircularProgressIndicator() },
+                    )
+                }
+
+                homeState.errorMessage != null && home.banners.isEmpty() && home.sections.isEmpty() -> item {
+                    MarketCenterBox(
+                        modifier = Modifier.fillParentMaxSize(),
+                        content = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    homeState.errorMessage ?: tr(R.string.s_jiazaishibai),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Button(onClick = { homeViewModel.loadHome(manual = true) }) {
+                                    Text(tr(R.string.s_zhongshi))
+                                }
+                            }
+                        },
+                    )
+                }
+
+                else -> {
+                    if (showBanners && home.banners.isNotEmpty()) {
+                        item(key = "home_banners") {
+                            HomeBannerCarousel(
+                                banners = home.banners,
+                                onBannerClick = { banner -> openItem(banner.item.type, banner.item.id) },
+                            )
+                        }
+                    }
+                    if (categories.isNotEmpty()) {
+                        item(key = "home_categories") {
+                            CategoryChips(
+                                categories = categories.map { it.label },
+                                selected = activeCategory?.label,
+                                badges = categoryBadges,
+                                onSelect = { label ->
+                                    onSelectCategory(categories.firstOrNull { it.label == label }?.id)
+                                },
+                            )
+                        }
+                    }
+                    if (!allFeed) {
+                        if (categoryEntries.isEmpty()) {
+                            item {
+                                if (marketLoading) {
+                                    MarketCenterBox(
+                                        modifier = Modifier.fillParentMaxSize(),
+                                        content = { CircularProgressIndicator() },
+                                    )
+                                } else {
+                                    MarketCenterBox(
+                                        modifier = Modifier.fillParentMaxSize(),
+                                        content = {
+                                            Text(
+                                                tr(R.string.s_zanwuneirong),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            item(key = "home_category_header") {
+                                HomeSectionHeader(activeCategory?.label.orEmpty(), "")
+                            }
+                            item(key = "home_category_items") {
+                                HomeEntryGroup(
+                                    entries = categoryEntries,
+                                    schemaState = schemaState,
+                                    modelState = modelState,
+                                    pluginState = pluginState,
+                                    layoutState = layoutState,
+                                    schemaViewModel = schemaViewModel,
+                                    modelViewModel = modelViewModel,
+                                    pluginViewModel = pluginViewModel,
+                                    layoutViewModel = layoutViewModel,
+                                    onNavigateToDetail = onNavigateToDetail,
+                                    onNavigateToModelDetail = onNavigateToModelDetail,
+                                    onNavigateToPluginDetail = onNavigateToPluginDetail,
+                                    onNavigateToLayoutDetail = onNavigateToLayoutDetail,
+                                )
+                            }
+                        }
+                    } else if (visibleSections.isEmpty()) {
+                        item {
+                            if (marketLoading || homeState.isLoading) {
+                                MarketCenterBox(
+                                    modifier = Modifier.fillParentMaxSize(),
+                                    content = { CircularProgressIndicator() },
+                                )
+                            } else {
+                                MarketCenterBox(
+                                    modifier = Modifier.fillParentMaxSize(),
+                                    content = {
+                                        Text(
+                                            tr(R.string.s_zanwuneirong),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        visibleSections.forEach { (section, entries) ->
+                            item(key = "home_section_${section.id}_header") {
+                                HomeSectionHeader(section.title, section.subtitle)
+                            }
+                            item(key = "home_section_${section.id}_items") {
+                                HomeEntryGroup(
+                                    entries = entries,
+                                    schemaState = schemaState,
+                                    modelState = modelState,
+                                    pluginState = pluginState,
+                                    layoutState = layoutState,
+                                    schemaViewModel = schemaViewModel,
+                                    modelViewModel = modelViewModel,
+                                    pluginViewModel = pluginViewModel,
+                                    layoutViewModel = layoutViewModel,
+                                    onNavigateToDetail = onNavigateToDetail,
+                                    onNavigateToModelDetail = onNavigateToModelDetail,
+                                    onNavigateToPluginDetail = onNavigateToPluginDetail,
+                                    onNavigateToLayoutDetail = onNavigateToLayoutDetail,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -236,10 +850,10 @@ fun MarketHubContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SchemesMarketTab(
+    viewModel: SchemaMarketViewModel,
     onNavigateToDetail: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val viewModel: SchemaMarketViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -428,7 +1042,7 @@ private fun SchemeTrailingButton(
         ) {
             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(tr(R.string.s_huoqu))
+            Text(tr(R.string.s_xiazai))
         }
     }
 }
@@ -438,10 +1052,10 @@ private fun SchemeTrailingButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelsMarketTab(
+    viewModel: ModelManagementViewModel,
     onNavigateToDetail: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val viewModel: ModelManagementViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -645,7 +1259,7 @@ private fun ModelTrailingButton(
         ) {
             Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(tr(R.string.s_huoqu))
+            Text(tr(R.string.s_xiazai))
         }
     }
 }
@@ -655,10 +1269,10 @@ private fun ModelTrailingButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PluginsMarketTab(
+    viewModel: PluginMarketViewModel,
     onNavigateToDetail: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val viewModel: PluginMarketViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -864,7 +1478,7 @@ private fun PluginTrailingButton(
         ) {
             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(tr(R.string.s_huoqu))
+            Text(tr(R.string.s_xiazai))
         }
     }
 }
@@ -894,12 +1508,9 @@ private fun TabUpdateBadge(count: Int, content: @Composable () -> Unit) {
     }
 }
 
-/**
- * 商店式卡片（M3）：surfaceContainerLow 分层 + 大圆角；图标块用容器色；
- * 标题/描述 + 右侧操作区；底部 meta 行 + 版本选择。
- */
+/** 紧凑商店条目内容：封面 / 分类图标 + 标题 / 描述 + 右侧操作区，用于独立卡片与分组列表。 */
 @Composable
-private fun MarketStoreCard(
+private fun MarketStoreRowContent(
     icon: ImageVector,
     iconContainerColor: Color,
     iconContentColor: Color,
@@ -910,85 +1521,120 @@ private fun MarketStoreCard(
     trailing: @Composable () -> Unit,
     /** 索引 v2 的 manifest.icon 字符图标：非空时优先于分类图标渲染。 */
     iconText: String = "",
+    /** 可选图片图标（布局封面），设置后优先于 icon / iconText。 */
+    iconUrl: String? = null,
+    iconSize: Dp = 56.dp,
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCardClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(iconSize)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconContainerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!iconUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(iconUrl).crossfade(true).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (iconText.isNotEmpty()) {
+                Text(
+                    iconText,
+                    color = iconContentColor,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = iconContentColor,
+                    modifier = Modifier.size(iconSize * 0.5f),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (metaLine.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    metaLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = settingsSecondaryColor(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (subtitle.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = settingsSecondaryColor(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        trailing()
+    }
+}
+
+/** 独立商店卡片（列表 Tab 使用）。 */
+@Composable
+private fun MarketStoreCard(
+    icon: ImageVector,
+    iconContainerColor: Color,
+    iconContentColor: Color,
+    title: String,
+    subtitle: String,
+    metaLine: String,
+    onCardClick: () -> Unit,
+    trailing: @Composable () -> Unit,
+    iconText: String = "",
+    iconUrl: String? = null,
+    iconSize: Dp = 56.dp,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onCardClick() }
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(iconContainerColor),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (iconText.isNotEmpty()) {
-                        Text(
-                            iconText,
-                            color = iconContentColor,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Icon(
-                            icon,
-                            contentDescription = null,
-                            tint = iconContentColor,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    // 标题完整展示：最多两行，避免被右侧按钮挤压成半句话
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // 作者 / 分类 / 大小等元信息放在标题与描述之间
-                    if (metaLine.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            metaLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = settingsSecondaryColor(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (subtitle.isNotEmpty()) {
-                        Spacer(Modifier.height(if (metaLine.isNotEmpty()) 4.dp else 2.dp))
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = settingsSecondaryColor(),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                trailing()
-            }
-        }
+        MarketStoreRowContent(
+            icon = icon,
+            iconContainerColor = iconContainerColor,
+            iconContentColor = iconContentColor,
+            title = title,
+            subtitle = subtitle,
+            metaLine = metaLine,
+            onCardClick = onCardClick,
+            trailing = trailing,
+            iconText = iconText,
+            iconUrl = iconUrl,
+            iconSize = iconSize,
+        )
     }
 }
 
@@ -997,6 +1643,7 @@ private fun MarketStoreCard(
 private fun CategoryChips(
     categories: List<String>,
     selected: String?,
+    badges: Map<String, Int> = emptyMap(),
     onSelect: (String) -> Unit,
 ) {
     LazyRow(
@@ -1010,7 +1657,28 @@ private fun CategoryChips(
             FilterChip(
                 selected = category == selected,
                 onClick = { onSelect(category) },
-                label = { Text(category, style = MaterialTheme.typography.labelMedium) },
+                shape = RoundedCornerShape(50),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                label = {
+                    val count = badges[category] ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(category, style = MaterialTheme.typography.labelMedium)
+                        if (count > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Badge {
+                                Text(
+                                    text = if (count > 99) "99+" else "$count",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+                },
             )
         }
     }
@@ -2306,10 +2974,10 @@ private fun PluginVersionCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LayoutsMarketTab(
+    viewModel: LayoutMarketViewModel,
     onNavigateToDetail: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val viewModel: LayoutMarketViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -2352,7 +3020,7 @@ private fun LayoutsMarketTab(
                 TextButton(onClick = {
                     confirmApply = null
                     viewModel.applyLayout(target)
-                }) { Text(tr(R.string.s_yingyong)) }
+                }) { Text(tr(R.string.s_xiazai)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmApply = null }) { Text(tr(R.string.s_quxiao)) }
@@ -2448,6 +3116,8 @@ private fun LayoutsMarketTab(
                             val applied = uiState.appliedLayoutId == layout.id
                             MarketStoreCard(
                                 icon = Icons.Outlined.Keyboard,
+                                iconUrl = layout.cover.ifBlank { layout.screenshots.firstOrNull() },
+                                iconSize = 56.dp,
                                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 title = layout.name.ifEmpty { layout.id },
@@ -2471,11 +3141,9 @@ private fun LayoutsMarketTab(
                                 trailing = {
                                     LayoutTrailingButton(
                                         item = item,
-                                        applied = applied,
-                                        installing = uiState.installingId == layout.id,
-                                        progress = uiState.installProgress,
-                                        onApply = { confirmApply = item },
-                                        onReset = { viewModel.resetLayout() },
+                                        downloading = uiState.downloadingId == layout.id,
+                                        downloadProgress = uiState.downloadProgress,
+                                        onDownload = { viewModel.downloadLayout(item, layout.currentVersion) },
                                     )
                                 },
                             )
@@ -2490,46 +3158,57 @@ private fun LayoutsMarketTab(
 @Composable
 private fun LayoutTrailingButton(
     item: MarketLayoutItem,
-    applied: Boolean,
-    installing: Boolean,
-    progress: Float,
-    onApply: () -> Unit,
-    onReset: () -> Unit,
+    downloading: Boolean,
+    downloadProgress: Float,
+    onDownload: () -> Unit,
 ) {
     when {
-        installing -> {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LinearProgressIndicator(
-                    progress = { if (progress > 0f) progress else 0f },
-                    modifier = Modifier.width(72.dp),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(tr(R.string.s_yingyongzhong), style = MaterialTheme.typography.labelSmall)
+        downloading -> {
+            OutlinedButton(onClick = onDownload, enabled = false) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("${(downloadProgress * 100).toInt()}%")
+                }
             }
         }
 
-        !item.schemeReady -> {
-            OutlinedButton(onClick = {}, enabled = false) { Text(tr(R.string.s_queshaoyilai)) }
+        !item.compatible -> OutlinedButton(onClick = {}, enabled = false) {
+            Text(tr(R.string.s_xu_app, item.minAppVersion))
         }
 
-        applied -> {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    tr(R.string.s_yiyingyong),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(onClick = onReset) { Text(tr(R.string.s_huifumoren)) }
-            }
+        item.downloaded && item.hasUpdate -> Button(
+            onClick = onDownload,
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(tr(R.string.s_gengxin))
         }
 
-        !item.compatible -> {
-            OutlinedButton(onClick = {}, enabled = false) { Text(tr(R.string.s_xugenggaobanben)) }
-        }
+        item.downloaded -> Text(
+            tr(R.string.s_yixiazai),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
 
-        else -> {
-            Button(onClick = onApply) { Text(tr(R.string.s_yingyong)) }
+        else -> Button(
+            onClick = onDownload,
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(tr(R.string.s_xiazai))
         }
     }
 }

@@ -91,27 +91,33 @@ class MarketUpdateCheckerTest {
 
     /* ─────────── 布局 hasUpdate ─────────── */
 
-    private fun layoutItem(currentVersion: String, installedVersion: String?) =
+    private fun layoutItem(currentVersion: String, downloadedVersion: String?, appliedVersion: String? = null) =
         MarketLayoutItem(
             layout = MarketLayout(id = "l1", currentVersion = currentVersion),
             compatible = true,
             minAppVersion = "",
-            installedVersion = installedVersion,
+            downloadedVersion = downloadedVersion,
+            appliedVersion = appliedVersion,
         )
 
     @Test
-    fun `layout hasUpdate - outdated applied`() {
-        assertTrue(layoutItem("3.0", installedVersion = "2.0").hasUpdate)
+    fun `layout hasUpdate - outdated downloaded`() {
+        assertTrue(layoutItem("3.0", downloadedVersion = "2.0").hasUpdate)
+    }
+
+    @Test
+    fun `layout hasUpdate - outdated applied legacy`() {
+        assertTrue(layoutItem("3.0", downloadedVersion = null, appliedVersion = "2.0").hasUpdate)
     }
 
     @Test
     fun `layout hasUpdate - same version false`() {
-        assertFalse(layoutItem("3.0", installedVersion = "3.0").hasUpdate)
+        assertFalse(layoutItem("3.0", downloadedVersion = "3.0").hasUpdate)
     }
 
     @Test
-    fun `layout hasUpdate - not applied false`() {
-        assertFalse(layoutItem("3.0", installedVersion = null).hasUpdate)
+    fun `layout hasUpdate - not downloaded false`() {
+        assertFalse(layoutItem("3.0", downloadedVersion = null).hasUpdate)
     }
 
     /* ─────────── 计数口径 ─────────── */

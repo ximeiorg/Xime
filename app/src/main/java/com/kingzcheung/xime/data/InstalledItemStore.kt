@@ -25,6 +25,7 @@ object InstalledItemStore {
     const val KIND_SCHEME_PACKAGE = "scheme_package"
     const val KIND_SCHEME = "scheme"
     const val KIND_MODEL = "model"
+    const val KIND_LAYOUT = "layout"
 
     private const val PREFS_SETTINGS = "kime_settings"
     private const val KEY_PACKAGE_INFO = "scheme_package_info"

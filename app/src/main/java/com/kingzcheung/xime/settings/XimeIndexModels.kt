@@ -105,6 +105,59 @@ data class MarketSchemeItem(
             installedVersion != scheme.currentVersion
 }
 
+/* ─────────────────────────── 扩展商店首页 ─────────────────────────── */
+
+/** 商店首页配置（home.yaml）：轮播、分类与内容区块，条目只引用各子索引的 type + id。 */
+@Serializable
+data class HomeIndex(
+    @SerialName("index_version") val indexVersion: Int = 1,
+    @SerialName("updated_at") val updatedAt: String = "",
+    val banners: List<HomeBanner> = emptyList(),
+    val categories: List<HomeCategory> = emptyList(),
+    val sections: List<HomeSection> = emptyList(),
+)
+
+@Serializable
+data class HomeItemRef(
+    val type: String = "",
+    val id: String = "",
+)
+
+@Serializable
+data class HomeBanner(
+    val item: HomeItemRef = HomeItemRef(),
+    val badge: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val image: String = "",
+)
+
+@Serializable
+data class HomeCategory(
+    val id: String = "",
+    val label: String = "",
+    val type: String = "",
+    val tag: String = "",
+)
+
+@Serializable
+data class HomeQuery(
+    val type: String = "",
+    val tag: String = "",
+    val limit: Int = 0,
+    val sort: String = "",
+)
+
+@Serializable
+data class HomeSection(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val type: String = "",
+    val items: List<String> = emptyList(),
+    val query: HomeQuery? = null,
+)
+
 /* ─────────────────────────── 插件市场 ─────────────────────────── */
 
 /** 扁平插件索引格式：plugins 直接内联 MarketPlugin 对象列表（对应 plugins/index.yaml）。 */
@@ -236,6 +289,8 @@ data class MarketLayout(
     @SerialName("appVersion") val appVersion: String = "",
     /** 依赖的输入方案 id：非空且未安装时不可应用。 */
     @SerialName("requiresSchemes") val requiresSchemes: List<String> = emptyList(),
+    /** 商店封面图（仅键盘区域的裁剪图，可选）。 */
+    val cover: String = "",
     /** 详情页截图 URL（1~5 张）。 */
     val screenshots: List<String> = emptyList(),
     @SerialName("currentVersion") val currentVersion: String = "",
@@ -262,15 +317,20 @@ data class MarketLayoutItem(
     val layout: MarketLayout,
     val compatible: Boolean,
     val minAppVersion: String,
-    /** 本地已应用布局的版本（无则未应用） */
-    val installedVersion: String? = null,
+    /** 本地已下载的布局包版本（无则未下载） */
+    val downloadedVersion: String? = null,
+    /** 当前已应用到 rime 的布局版本（无则未应用） */
+    val appliedVersion: String? = null,
     /** 依赖方案是否已安装（requiresSchemes 为空视为满足） */
     val schemeReady: Boolean = true,
 ) {
-    val applied: Boolean get() = installedVersion != null
+    val downloaded: Boolean get() = downloadedVersion != null
+    val applied: Boolean get() = appliedVersion != null
 
-    /** 是否已有更新：已应用且本地版本 != 索引当前版本。 */
+    /** 是否已有更新：本地已下载/已应用版本 != 索引当前版本。 */
     val hasUpdate: Boolean
-        get() = applied && layout.currentVersion.isNotBlank() &&
-            installedVersion != layout.currentVersion
+        get() {
+            val local = downloadedVersion ?: appliedVersion ?: return false
+            return layout.currentVersion.isNotBlank() && local != layout.currentVersion
+        }
 }

@@ -1,0 +1,404 @@
+package com.kingzcheung.xime.ui.settings
+
+import com.kingzcheung.xime.R
+
+import com.kingzcheung.xime.i18n.tr
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.twotone.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.kingzcheung.xime.data.InstalledItemStore
+import com.kingzcheung.xime.settings.IMPORTED_LAYOUT_ID
+import com.kingzcheung.xime.settings.LayoutStore
+import com.kingzcheung.xime.settings.MarketLayoutItem
+import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.viewmodel.LayoutMarketViewModel
+
+private data class DownloadedLayoutRow(
+    val id: String,
+    val item: MarketLayoutItem?,
+    val name: String,
+    val description: String,
+    val author: String,
+    val version: String,
+    val coverUrl: String?,
+)
+
+/** 本地布局管理：统一列表展示默认布局、当前导入/自定义布局与已下载布局。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LayoutLocalContent(
+    onBack: () -> Unit,
+    onNavigateToMarket: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val viewModel: LayoutMarketViewModel = viewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var confirmReset by remember { mutableStateOf(false) }
+    var confirmApplyId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.toastMessage) {
+        uiState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearToast()
+        }
+    }
+
+    val layoutById = remember(uiState.layouts) { uiState.layouts.associateBy { it.layout.id } }
+    val downloadedRows = remember(uiState.downloadedVersions, layoutById) {
+        uiState.downloadedVersions.mapNotNull { (id, version) ->
+            if (!LayoutStore.isDownloaded(context, id)) return@mapNotNull null
+            val item = layoutById[id]
+            val meta = InstalledItemStore.get(context, InstalledItemStore.KIND_LAYOUT, id)
+            val layout = item?.layout
+            DownloadedLayoutRow(
+                id = id,
+                item = item,
+                name = layout?.name?.ifBlank { id } ?: meta?.name?.ifBlank { id } ?: id,
+                description = layout?.description.orEmpty(),
+                author = layout?.author.orEmpty(),
+                version = version.ifBlank { meta?.version.orEmpty() },
+                coverUrl = layout?.cover?.takeIf { it.isNotBlank() },
+            )
+        }.sortedBy { it.name }
+    }
+
+    val hasApplied = uiState.hasAppliedLayout || uiState.appliedLayoutId.isNotBlank()
+    val appliedIsDownloaded = uiState.appliedLayoutId.isNotBlank() && downloadedRows.any { it.id == uiState.appliedLayoutId }
+    val appliedMeta = if (uiState.appliedLayoutId.isNotBlank() && uiState.appliedLayoutId != IMPORTED_LAYOUT_ID) {
+        InstalledItemStore.get(context, InstalledItemStore.KIND_LAYOUT, uiState.appliedLayoutId)
+    } else null
+    val appliedFiles = remember(uiState.appliedLayoutId, uiState.hasAppliedLayout) {
+        SettingsPreferences.getAppliedLayoutFiles(context)
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(tr(R.string.s_huifumoren)) },
+            text = { Text(tr(R.string.s_quedinghuifumorenbuju)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    viewModel.resetLayout()
+                }) { Text(tr(R.string.s_huifumoren), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text(tr(R.string.s_quxiao)) }
+            },
+        )
+    }
+
+    confirmApplyId?.let { id ->
+        val row = downloadedRows.firstOrNull { it.id == id }
+        val marketItem = layoutById[id]
+        val name = row?.name ?: marketItem?.layout?.name?.ifBlank { id } ?: id
+        AlertDialog(
+            onDismissRequest = { confirmApplyId = null },
+            title = { Text(tr(R.string.s_yingyongbuju)) },
+            text = {
+                Column {
+                    Text(tr(R.string.s_jiangfugaidangqiande_xime_cust_d2f7d, name))
+                    marketItem?.layout?.warning?.takeIf { it.isNotEmpty() }?.let { warning ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            warning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmApplyId = null
+                    viewModel.applyLayout(id)
+                }) { Text(tr(R.string.s_yingyong)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmApplyId = null }) { Text(tr(R.string.s_quxiao)) }
+            },
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(tr(R.string.s_bujuguanli)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(R.string.s_fanhui))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { viewModel.loadLayouts(manual = true) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = tr(R.string.s_shuaxin))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                SettingsItem(
+                    icon = Icons.TwoTone.Storefront,
+                    title = tr(R.string.s_bujushichang),
+                    subtitle = tr(R.string.s_qushangdiangengduobuju),
+                    onClick = onNavigateToMarket,
+                    showArrow = true,
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column {
+                    // 默认布局
+                    DownloadedLayoutItemRow(
+                        row = DownloadedLayoutRow(
+                            id = "__default__",
+                            item = null,
+                            name = tr(R.string.s_buju_moren),
+                            description = tr(R.string.s_xitongneizhibuju),
+                            author = "",
+                            version = "",
+                            coverUrl = null,
+                        ),
+                        applied = !hasApplied,
+                        installing = false,
+                        currentMeta = null,
+                        onApply = { confirmReset = true },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 78.dp, end = 14.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+
+                    // 当前布局不在已下载列表中（本地导入 / 自定义 / 旧版已应用布局）时也显示一行
+                    if (hasApplied && !appliedIsDownloaded) {
+                        val imported = uiState.appliedLayoutId == IMPORTED_LAYOUT_ID
+                        val custom = uiState.appliedLayoutId.isBlank()
+                        DownloadedLayoutItemRow(
+                            row = DownloadedLayoutRow(
+                                id = "__current__",
+                                item = null,
+                                name = when {
+                                    imported -> tr(R.string.s_bendidaorubuju)
+                                    custom -> tr(R.string.s_zidingyibuju)
+                                    appliedMeta?.name?.isNotBlank() == true -> appliedMeta.name
+                                    else -> uiState.appliedLayoutId
+                                },
+                                description = when {
+                                    custom -> tr(R.string.s_jianceshi_zidingyi_buju)
+                                    appliedMeta?.name?.isNotBlank() == true -> "v${uiState.appliedVersion}"
+                                    else -> ""
+                                },
+                                author = "",
+                                version = uiState.appliedVersion,
+                                coverUrl = null,
+                            ),
+                            applied = true,
+                            installing = false,
+                            currentMeta = if (appliedFiles.isNotEmpty()) tr(R.string.s_gewenjian, appliedFiles.size) else null,
+                            onApply = {},
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 78.dp, end = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
+                    }
+
+                    downloadedRows.forEachIndexed { index, row ->
+                        DownloadedLayoutItemRow(
+                            row = row,
+                            applied = uiState.appliedLayoutId == row.id,
+                            installing = uiState.installingId == row.id,
+                            currentMeta = null,
+                            onApply = { confirmApplyId = row.id },
+                        )
+                        if (index != downloadedRows.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 78.dp, end = 14.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun DownloadedLayoutItemRow(
+    row: DownloadedLayoutRow,
+    applied: Boolean,
+    installing: Boolean,
+    currentMeta: String?,
+    onApply: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(52.dp),
+            shape = RoundedCornerShape(11.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            if (row.coverUrl != null) {
+                AsyncImage(
+                    model = row.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.Keyboard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                row.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (row.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    row.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = settingsSecondaryColor(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val metaParts = buildList {
+                row.author.takeIf { it.isNotBlank() }?.let { add(tr(R.string.s_zuozhe_2, it)) }
+                row.version.takeIf { it.isNotBlank() }?.let { add("v$it") }
+                currentMeta?.takeIf { it.isNotBlank() }?.let { add(it) }
+            }
+            if (metaParts.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    metaParts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        when {
+            installing -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr(R.string.s_yingyongzhong), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            applied -> Text(
+                tr(R.string.s_dangqianshiyongzhong),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            row.item != null && !row.item.schemeReady -> OutlinedButton(onClick = {}, enabled = false) {
+                Text(tr(R.string.s_queshaoyilai))
+            }
+
+            else -> Button(
+                onClick = onApply,
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                Text(tr(R.string.s_yingyong))
+            }
+        }
+    }
+}
