@@ -73,7 +73,7 @@ data class LayoutInstallResult(
     val failureReason: String? = null,
 )
 
-/** 本地 .xly 导入布局在偏好里的占位 id（没有市场 id）。 */
+/** 旧版本地 .xly 直接解压到 rime 时的占位 id（仅用于兼容已应用状态）。 */
 internal const val IMPORTED_LAYOUT_ID = "__imported__"
 
 /**
@@ -594,13 +594,25 @@ object XimeIndexSource {
         DownloadOutcome(false, tr(R.string.s_xiazaishibai_4, e.message))
     }
 
-    /** 布局包（.xly，zip 容器）导入入口：复用布局市场同一套解压/白名单/防穿越逻辑。 */
-    internal fun importLayoutZip(context: Context, zipFile: File): List<String>? {
-        val previousFiles = SettingsPreferences.getAppliedLayoutFiles(context)
-        val written = extractLayoutZip(context, zipFile) ?: return null
-        deleteLayoutFiles(context, previousFiles, keep = written.toSet())
-        SettingsPreferences.setAppliedLayout(context, IMPORTED_LAYOUT_ID, "", written)
-        return written
+    /**
+     * 本地导入 .xly 布局包：校验后存入与布局市场相同的本地仓库（不解压到 rime），
+     * 写入名称/版本元数据并返回本地布局 id，之后在布局管理中手动应用。
+     */
+    internal fun storeImportedLayout(context: Context, fileName: String, pkgFile: File): String? {
+        val valid = try {
+            validateLayoutPackage(pkgFile)
+        } catch (e: Exception) {
+            Log.w(TAG, "validate imported layout failed", e)
+            false
+        }
+        if (!valid) return null
+        val sha = SchemaManager.fileSha256(pkgFile) ?: return null
+        val id = LayoutStore.localLayoutId(sha)
+        if (!LayoutStore.storePackage(context, id, pkgFile)) return null
+        val name = fileName.substringBeforeLast('.', fileName).trim()
+            .ifBlank { tr(R.string.s_bendidaorubuju) }
+        MarketVersionStore.setLayoutVersion(context, id, LayoutStore.LOCAL_VERSION, name)
+        return id
     }
 
     /** 解压布局包到 rime 用户目录：仅接受根级 xime.custom.yaml 与 themes/、fonts/、sounds/ 下文件。 */

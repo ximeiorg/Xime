@@ -946,8 +946,8 @@ object SchemaManager {
 
     /**
      * 导入布局包（.xly，内部是 zip）：
-     * 解压到 rime 用户目录（仅根级 xime.custom.yaml 与 themes/、fonts/、sounds/），
-     * 与方案包（zip/tar.gz → market 等安装）完全分开，不再混入方案列表。
+     * 校验后落到与布局市场下载相同的本地仓库等待应用；
+     * 单文件 xime.custom.yaml 不走这里，仍由 saveImportedFile 直接写入 rime 目录。
      */
     private fun importLayoutPackage(context: Context, name: String, inputStream: InputStream): ImportResult {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
@@ -968,14 +968,14 @@ object SchemaManager {
             return ImportResult(false, message = tr(R.string.s_buju_daorushibai), kind = ImportKind.LAYOUT_PACKAGE)
         }
         return try {
-            val written = XimeIndexSource.importLayoutZip(context, tmp)
-            if (written.isNullOrEmpty()) {
+            val storedId = XimeIndexSource.storeImportedLayout(context, name, tmp)
+            if (storedId == null) {
                 ImportResult(false, message = tr(R.string.s_buju_daorushibai), kind = ImportKind.LAYOUT_PACKAGE)
             } else {
-                FileLogger.i(TAG, "Imported layout $name (${written.size} files)")
+                FileLogger.i(TAG, "Stored imported layout $name as $storedId")
                 ImportResult(
                     success = true,
-                    installedDirect = true,
+                    installedDirect = false,
                     kind = ImportKind.LAYOUT_PACKAGE,
                     message = tr(R.string.s_buju_daoruchenggong),
                 )

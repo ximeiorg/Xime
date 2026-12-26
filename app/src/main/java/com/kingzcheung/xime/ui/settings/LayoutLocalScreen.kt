@@ -5,6 +5,8 @@ import com.kingzcheung.xime.R
 import com.kingzcheung.xime.i18n.tr
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.twotone.Storefront
 import androidx.compose.material3.AlertDialog
@@ -30,6 +35,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -87,6 +95,23 @@ fun LayoutLocalContent(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
     var confirmApplyId by remember { mutableStateOf<String?>(null) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showWirelessSheet by remember { mutableStateOf(false) }
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importLayout(uri)
+    }
+
+    if (showWirelessSheet) {
+        WirelessImportSheet(
+            onDismiss = {
+                showWirelessSheet = false
+                viewModel.refreshLocalState()
+            },
+            onRefresh = { viewModel.refreshLocalState() },
+        )
+    }
 
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
@@ -106,7 +131,9 @@ fun LayoutLocalContent(
                 id = id,
                 item = item,
                 name = layout?.name?.ifBlank { id } ?: meta?.name?.ifBlank { id } ?: id,
-                description = layout?.description.orEmpty(),
+                description = layout?.description.orEmpty().ifBlank {
+                    if (LayoutStore.isLocal(id)) tr(R.string.s_bendidaorubuju) else ""
+                },
                 author = layout?.author.orEmpty(),
                 version = version.ifBlank { meta?.version.orEmpty() },
                 coverUrl = layout?.cover?.takeIf { it.isNotBlank() },
@@ -185,6 +212,63 @@ fun LayoutLocalContent(
                     IconButton(onClick = { viewModel.loadLayouts(manual = true) }) {
                         Icon(Icons.Default.Refresh, contentDescription = tr(R.string.s_shuaxin))
                     }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = tr(R.string.s_gengduo))
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                            offset = DpOffset(0.dp, 4.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_bujushichang)) },
+                                onClick = {
+                                    showMenu = false
+                                    onNavigateToMarket()
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.TwoTone.Storefront,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_congwenjiandaorubuju)) },
+                                onClick = {
+                                    showMenu = false
+                                    importLauncher.launch(arrayOf("*/*"))
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.FileOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_liulanqidaoru)) },
+                                onClick = {
+                                    showMenu = false
+                                    showWirelessSheet = true
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Wifi,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -199,22 +283,6 @@ fun LayoutLocalContent(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                SettingsItem(
-                    icon = Icons.TwoTone.Storefront,
-                    title = tr(R.string.s_bujushichang),
-                    subtitle = tr(R.string.s_qushangdiangengduobuju),
-                    onClick = onNavigateToMarket,
-                    showArrow = true,
-                )
-            }
-
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -358,7 +426,9 @@ private fun DownloadedLayoutItemRow(
             }
             val metaParts = buildList {
                 row.author.takeIf { it.isNotBlank() }?.let { add(tr(R.string.s_zuozhe_2, it)) }
-                row.version.takeIf { it.isNotBlank() }?.let { add("v$it") }
+                row.version.takeIf { it.isNotBlank() }?.let {
+                    add(if (it == LayoutStore.LOCAL_VERSION) it else "v$it")
+                }
                 currentMeta?.takeIf { it.isNotBlank() }?.let { add(it) }
             }
             if (metaParts.isNotEmpty()) {
