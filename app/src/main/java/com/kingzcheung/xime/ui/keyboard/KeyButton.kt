@@ -607,6 +607,7 @@ fun SwipeableKeyButton(
     // 横向接管阈值：低于父层光标手势激活阈值（60dp），使配置了左右滑的键优先接管横向滑动
     val horizontalSwipeSuppressThreshold = with(density) { 30.dp.toPx() }
     val suppressCursorMove = LocalSuppressCursorMove.current
+    val cursorGestureActive = LocalCursorGestureActive.current
 
     /**
      * 本次手势的唯一点击出口：点击分支与拖拽兜底共用，先到者生效。
@@ -617,7 +618,7 @@ fun SwipeableKeyButton(
         // 被判成滑动（含 action: none）或横向光标手势时本就不该上屏
         val swiped = hasTriggeredSwipeUp || hasTriggeredSwipeDown ||
             hasTriggeredSwipeLeft || hasTriggeredSwipeRight
-        if (swiped || gesturePeakDx >= horizontalClickCancelThreshold) return
+        if (cursorGestureActive.value || swiped || gesturePeakDx >= horizontalClickCancelThreshold) return
         clickEmitted = true
         KeyTapLogger.recordTap(currentText, atX, atY, buttonBounds, density.density)
         currentOnClick()
@@ -1372,6 +1373,7 @@ fun SwipeableIconKeyButton(
     // 横向接管阈值：低于父层光标手势激活阈值（60dp），使配置了左右滑的键优先接管横向滑动
     val horizontalSwipeSuppressThreshold = with(density) { 30.dp.toPx() }
     val suppressCursorMove = LocalSuppressCursorMove.current
+    val cursorGestureActive = LocalCursorGestureActive.current
     val bubbleShowThresholdUp = swipeUpThreshold
     val bubbleShowThresholdDown = swipeDownThreshold
     
@@ -1441,7 +1443,7 @@ fun SwipeableIconKeyButton(
                         }
                     },
                     onTap = {
-                        if (!dragActivated && !isDragging && !hasTriggeredLongPress) {
+                        if (!dragActivated && !isDragging && !hasTriggeredLongPress && !cursorGestureActive.value) {
                             onClick()
                         }
                         hasTriggeredLongPress = false
@@ -1484,6 +1486,7 @@ fun SwipeableIconKeyButton(
                             hasTriggeredSwipe = true
                             onSwipe()
                         } else if (
+                            !cursorGestureActive.value &&
                             gesturePeakDx < horizontalClickCancelThreshold &&
                             !hasTriggeredLongPress &&
                             !hasTriggeredSwipeLeft && !hasTriggeredSwipeRight
@@ -1512,7 +1515,8 @@ fun SwipeableIconKeyButton(
                     },
                     onDragCancel = {
                         // 拖拽被取消且没被判成滑动/长按：兜底点击，避免静默丢键
-                        if (gesturePeakDx < horizontalClickCancelThreshold &&
+                        if (!cursorGestureActive.value &&
+                            gesturePeakDx < horizontalClickCancelThreshold &&
                             !hasTriggeredLongPress &&
                             !hasTriggeredSwipe && !hasTriggeredSwipeDown &&
                             !hasTriggeredSwipeLeft && !hasTriggeredSwipeRight &&
@@ -1767,8 +1771,11 @@ internal fun shouldEmitLandscapeClick(
     hasTriggeredSwipeDown: Boolean,
     hasTriggeredSwipeLeft: Boolean,
     hasTriggeredSwipeRight: Boolean,
+    cursorGestureActive: Boolean = false,
+    horizontalMoved: Boolean = false,
 ): Boolean = !clickEmitted && !hasTriggeredSwipeUp && !hasTriggeredSwipeDown &&
-    !hasTriggeredSwipeLeft && !hasTriggeredSwipeRight
+    !hasTriggeredSwipeLeft && !hasTriggeredSwipeRight &&
+    !cursorGestureActive && !horizontalMoved
 
 /**
  * 横屏紧凑版按键 — 主字符和上滑字符垂直堆叠居中
@@ -1816,6 +1823,9 @@ fun SwipeableKeyButtonLandscape(
     var dragActivated by remember { mutableStateOf(false) }
     // 本次手势是否已产出点击/已被滑动否决：点击分支与拖拽兜底共用，先到者生效
     var clickEmitted by remember { mutableStateOf(false) }
+    // 本次手势的横向净位移峰值与按下点：手势被父层光标接管时否决点击
+    var gesturePeakDx by remember { mutableStateOf(0f) }
+    var lastPressOffset by remember { mutableStateOf(Offset.Zero) }
 
     val currentText by rememberUpdatedState(text)
     val currentSwipeText by rememberUpdatedState(swipeText)
@@ -1843,19 +1853,26 @@ fun SwipeableKeyButtonLandscape(
     val swipeRightThreshold = with(density) { 30.dp.toPx() }
     // 横向接管阈值：低于父层光标手势激活阈值（60dp），使配置了左右滑的键优先接管横向滑动
     val horizontalSwipeSuppressThreshold = with(density) { 18.dp.toPx() }
+    val horizontalClickCancelThreshold = with(density) { 60.dp.toPx() }
     val suppressCursorMove = LocalSuppressCursorMove.current
+    val cursorGestureActive = LocalCursorGestureActive.current
     val bubbleShowThresholdUp = swipeUpThreshold * 0.3f
     val bubbleShowThresholdDown = swipeDownThreshold * 0.3f
 
     /**
      * 本次手势的唯一点击出口：点击分支、拖拽兜底共用，先到者生效。
-     * 已判为滑动（任一方向）时不点击，避免「上滑后又补一个 tap」。
+     * 已判为滑动（任一方向）或横向光标手势时不点击，避免「上滑后又补一个 tap」/移光标打字。
      */
     fun emitClick() {
         if (clickEmitted) return
         val shouldClick = shouldEmitLandscapeClick(
-            clickEmitted, hasTriggeredSwipeUp, hasTriggeredSwipeDown,
-            hasTriggeredSwipeLeft, hasTriggeredSwipeRight
+            clickEmitted = clickEmitted,
+            hasTriggeredSwipeUp = hasTriggeredSwipeUp,
+            hasTriggeredSwipeDown = hasTriggeredSwipeDown,
+            hasTriggeredSwipeLeft = hasTriggeredSwipeLeft,
+            hasTriggeredSwipeRight = hasTriggeredSwipeRight,
+            cursorGestureActive = cursorGestureActive.value,
+            horizontalMoved = gesturePeakDx >= horizontalClickCancelThreshold,
         )
         // 无论是否上屏都封口：一次手势最多一次点击，滑过之后不再补点
         clickEmitted = true
@@ -1896,8 +1913,9 @@ fun SwipeableKeyButtonLandscape(
                             onDragStart = {
                                 dragActivated = true
                                 isPressed = true
-                                // 新手势：重置点击出口
+                                // 新手势：重置点击出口与横向峰值
                                 clickEmitted = false
+                                gesturePeakDx = 0f
                                 dragOffsetY = 0f
                                 dragOffsetX = 0f
                                 hasTriggeredSwipeUp = false
@@ -1916,6 +1934,7 @@ fun SwipeableKeyButtonLandscape(
                                 }
                                 dragActivated = false
                                 isPressed = false
+                                gesturePeakDx = 0f
                                 dragOffsetY = 0f
                                 dragOffsetX = 0f
                                 hasTriggeredSwipeUp = false
@@ -1936,6 +1955,7 @@ fun SwipeableKeyButtonLandscape(
                                 }
                                 dragActivated = false
                                 isPressed = false
+                                gesturePeakDx = 0f
                                 dragOffsetY = 0f
                                 dragOffsetX = 0f
                                 hasTriggeredSwipeUp = false
@@ -1946,9 +1966,14 @@ fun SwipeableKeyButtonLandscape(
                                 isSwipeDown = false
                                 currentOnSwipeStateChange?.invoke(SwipeState(), buttonBounds)
                             },
-                            onDrag = { _: androidx.compose.ui.input.pointer.PointerInputChange, dragAmount: Offset ->
+                            onDrag = { change: androidx.compose.ui.input.pointer.PointerInputChange, dragAmount: Offset ->
                                 dragOffsetX += dragAmount.x
                                 dragOffsetY += dragAmount.y
+                                val peakDx = change.position.x - lastPressOffset.x
+                                val peakDy = change.position.y - lastPressOffset.y
+                                if (abs(peakDx) > abs(peakDy) * 4f) {
+                                    gesturePeakDx = maxOf(gesturePeakDx, abs(peakDx))
+                                }
 
                                 val swipeTextValue = currentSwipeText
                                 val swipeDownTextValue = currentSwipeDownText
@@ -2017,10 +2042,12 @@ fun SwipeableKeyButtonLandscape(
                 if (currentLongPressItems.isNullOrEmpty() || currentOnLongPressSelect == null) {
                     // 容差点击：不因指针漂出键格（isOutOfBounds）而取消，见 detectTolerantTapGestures
                     detectTolerantTapGestures(
-                        onPress = {
+                        onPress = { offset ->
                             isPressed = true
-                            // 新手势：重置点击出口
+                            // 新手势：重置点击出口与横向峰值
                             clickEmitted = false
+                            lastPressOffset = offset
+                            gesturePeakDx = 0f
                             currentOnSwipeStateChange?.invoke(SwipeState(isPressed = true, pressedText = currentPressText), buttonBounds)
                             currentOnPress?.invoke()
                         },
@@ -2035,8 +2062,10 @@ fun SwipeableKeyButtonLandscape(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         isPressed = true
-                        // 新手势：重置点击出口
+                        // 新手势：重置点击出口与横向峰值
                         clickEmitted = false
+                        lastPressOffset = down.position
+                        gesturePeakDx = 0f
                         var localLongPressTriggered = false
                         var selectedIdx = 0
                         val downX = down.position.x
@@ -2072,6 +2101,11 @@ fun SwipeableKeyButtonLandscape(
                                 val change = event.changes.firstOrNull() ?: break
 
                                 if (change.isConsumed) continue
+                                val peakDx = change.position.x - downX
+                                val peakDy = change.position.y - downY
+                                if (abs(peakDx) > abs(peakDy) * 4f) {
+                                    gesturePeakDx = maxOf(gesturePeakDx, abs(peakDx))
+                                }
 
                                 if (!localLongPressTriggered) {
                                     val deltaX = change.position.x - downX
