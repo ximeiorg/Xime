@@ -599,6 +599,11 @@
     <string name="s_jietu">截圖</string>
     <string name="s_bujuyuxianshi">佈局與顯示</string>
     <string name="s_jianpanbuju">鍵盤佈局</string>
+    <string name="s_jianpanbuju_moshi">鍵盤佈局模式</string>
+    <string name="s_jianpanbuju_moshi_shuoming">自動隨螢幕尺寸切換；也可強制使用手機或平板鍵盤</string>
+    <string name="s_zidong">自動</string>
+    <string name="s_shouji">手機</string>
+    <string name="s_pingban">平板</string>
     <string name="s_qwerty_letter_size">字母鍵字級</string>
     <string name="s_shitijianpanjiance">實體鍵盤檢測</string>
     <string name="inline_autofill_suggestions_title">內嵌自動填入建議</string>

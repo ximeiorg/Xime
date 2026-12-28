@@ -13,7 +13,6 @@ import com.charleskorn.kaml.YamlNode
 import com.charleskorn.kaml.YamlScalar
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.keyboard.GestureAction
-import com.kingzcheung.xime.ui.TABLET_SMALLEST_WIDTH_DP
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -917,7 +916,8 @@ object KeysConfigHelper {
         // resources 可能取不到（单测 mock Context / 极端环境），此时按手机档处理而不是抛异常：
         // 该函数在 loadXimeConfig 内被调用，抛异常会让整份配置静默不生效（外层 catch 兜底）。
         val smallestWidthDp = context.resources?.configuration?.smallestScreenWidthDp ?: 0
-        return smallestWidthDp >= TABLET_SMALLEST_WIDTH_DP
+        val mode = SettingsPreferences.getKeyboardLayoutMode(context)
+        return resolveIsTabletLayout(smallestWidthDp, mode)
     }
 
     /** 平板设备档变体段/覆盖名的后缀（`qwerty_tablet`、`number_tablet`、`key.number_tablet` 同此约定）。 */
@@ -1235,6 +1235,21 @@ object KeysConfigHelper {
     // 主线程 ~1.8s，而输入法服务重建时配置通常未变。内置 xime.yaml 随 APK 更新（进程重启）
     // 天然失效；外部改动 custom 文件经 mtime 感知穿透；解析失败不缓存下次重试。
     private var _loadedCustomStamp: Pair<Long, Long>? = null
+    // 上次解析配置时使用的设备档（手机 false / 平板 true）；折叠屏展开/折叠或布局模式改变时需重载
+    @Volatile
+    private var _loadedTabletMode: Boolean? = null
+
+    /** 当前已加载配置对应的设备档；null 表示尚未加载成功。 */
+    internal fun loadedTabletMode(): Boolean? = _loadedTabletMode
+
+    /**
+     * 设备档（手机 ↔ 平板）是否与当前已加载配置不一致。
+     * 用于 onConfigurationChanged 时快速判断，避免旋转 / 深色模式等无关变化也触发后台重载。
+     */
+    internal fun needsDeviceModeReload(context: Context): Boolean {
+        val loaded = _loadedTabletMode ?: return false
+        return loaded != isTabletDevice(context)
+    }
 
     // 顶层 <section>.schemas 绑定及缓存戳（correction / fuzzy_pinyin，独立于全量解析——
     // 这些查询在按键热路径与设置页调用，只解析顶层一个列表，开销远小于 loadXimeConfig）。
@@ -1296,11 +1311,17 @@ object KeysConfigHelper {
         } else {
             0L to 0L
         }
-        if (_loadedCustomStamp == customStamp) return true
+        val tabletMode = isTabletDevice(context)
+        if (_loadedCustomStamp == customStamp && _loadedTabletMode == tabletMode) return true
+        val stampChanged = _loadedCustomStamp != customStamp
         _loadedCustomStamp = customStamp
-        // 新一轮装载：丢掉上一轮的文本/解析树，确保读到的是当前资产与当前 custom 配置
-        assetTextCache.clear()
-        yamlNodeCache.clear()
+        _loadedTabletMode = tabletMode
+        // 仅 YAML 文件本身变化时才清文本/解析树缓存；折叠屏切换设备档时复用已解析节点，
+        // 只重新按手机/平板段做合并，明显缩短重载耗时。
+        if (stampChanged) {
+            assetTextCache.clear()
+            yamlNodeCache.clear()
+        }
         try {
             // 键盘手势（从原始 YAML 手动解析）
             val parsed = parseKeyboardFromAssets(context)
@@ -1415,6 +1436,7 @@ object KeysConfigHelper {
             return true
         } catch (e: Exception) {
             _loadedCustomStamp = null
+            _loadedTabletMode = null
             Log.w(TAG, "Failed to load xime config", e)
             return false
         }

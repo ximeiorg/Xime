@@ -610,6 +610,11 @@
     <string name="s_jietu">截图</string>
     <string name="s_bujuyuxianshi">布局与显示</string>
     <string name="s_jianpanbuju">键盘布局</string>
+    <string name="s_jianpanbuju_moshi">键盘布局模式</string>
+    <string name="s_jianpanbuju_moshi_shuoming">自动随屏幕尺寸切换；也可强制使用手机或平板键盘</string>
+    <string name="s_zidong">自动</string>
+    <string name="s_shouji">手机</string>
+    <string name="s_pingban">平板</string>
     <string name="s_qwerty_letter_size">字母键字号</string>
     <string name="s_shitijianpanjiance">实体键盘检测</string>
     <string name="inline_autofill_suggestions_title">内联自动填充建议</string>

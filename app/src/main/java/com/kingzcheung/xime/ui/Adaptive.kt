@@ -3,8 +3,11 @@ package com.kingzcheung.xime.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.settings.resolveIsTabletLayout
 
 /**
  * 自适应布局公共工具。
@@ -14,9 +17,6 @@ import androidx.compose.ui.unit.dp
  * sw600dp 资源限定符约定，且不受横竖屏切换与多窗口尺寸变化影响，适合做
  * “手机 / 平板”的粗粒度布局分叉。
  */
-
-/** 判定为平板/大屏的最小宽度阈值（dp，对应 sw600dp）。 */
-const val TABLET_SMALLEST_WIDTH_DP: Int = 600
 
 /**
  * 双栏布局断点：当前窗口宽度 ≥ 此值时用双栏（左导航 + 右内容），否则单栏。
@@ -34,9 +34,12 @@ val ContentMaxWidth: Dp = 560.dp
 /**
  * 当前设备是否为平板/大屏。
  *
- * 以最小宽度（而非当前窗口宽度）判定，横竖屏切换时结果保持稳定。
+ * 默认按最小宽度判定（横竖屏切换时结果保持稳定）；
+ * 用户可在「布局与显示 → 键盘布局模式」中强制手机 / 平板。
  */
 @Composable
 @ReadOnlyComposable
-fun isTablet(): Boolean =
-    LocalConfiguration.current.smallestScreenWidthDp >= TABLET_SMALLEST_WIDTH_DP
+fun isTablet(): Boolean {
+    val mode = SettingsPreferences.getKeyboardLayoutMode(LocalContext.current)
+    return resolveIsTabletLayout(LocalConfiguration.current.smallestScreenWidthDp, mode)
+}
