@@ -889,6 +889,11 @@
     <string name="s_chajianshichang">插件市场</string>
     <string name="s_bujuguanli">布局管理</string>
     <string name="s_bujuguanli_shuoming">管理当前布局与本地导入布局</string>
+    <string name="s_shanchubuju">删除布局</string>
+    <string name="s_queding_shanchubuju">确定删除「%1$s」的已下载布局包吗？</string>
+    <string name="s_shanchudangqianbuju_tishi">该布局正在使用中，删除后将同时恢复为默认布局。</string>
+    <string name="s_buju_yishanchu">已删除布局「%1$s」</string>
+    <string name="s_youqitabuju_zhengzaicaozuo">有其他布局正在操作，请稍候</string>
     <string name="s_dangqianbuju">当前布局</string>
     <string name="s_bendidaorubuju">本地导入布局</string>
     <string name="s_zidingyibuju">自定义布局</string>

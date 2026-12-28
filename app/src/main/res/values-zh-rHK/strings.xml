@@ -878,6 +878,11 @@
     <string name="s_chajianshichang">插件市場</string>
     <string name="s_bujuguanli">佈局管理</string>
     <string name="s_bujuguanli_shuoming">管理當前佈局與本地匯入佈局</string>
+    <string name="s_shanchubuju">刪除佈局</string>
+    <string name="s_queding_shanchubuju">確定刪除「%1$s」的下載佈局包嗎？</string>
+    <string name="s_shanchudangqianbuju_tishi">該佈局正在使用中，刪除後將同時恢復為預設佈局。</string>
+    <string name="s_buju_yishanchu">已刪除佈局「%1$s」</string>
+    <string name="s_youqitabuju_zhengzaicaozuo">有其他佈局正在操作，請稍候</string>
     <string name="s_dangqianbuju">當前佈局</string>
     <string name="s_bendidaorubuju">本地匯入佈局</string>
     <string name="s_zidingyibuju">自訂佈局</string>

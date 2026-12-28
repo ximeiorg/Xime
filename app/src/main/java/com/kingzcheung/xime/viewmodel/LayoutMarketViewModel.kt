@@ -303,6 +303,50 @@ class LayoutMarketViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    /** 删除已下载/导入的布局包；若该布局正在使用，则同时恢复默认布局。 */
+    fun deleteDownloadedLayout(layoutId: String) {
+        if (_uiState.value.installingId != null) {
+            showToast(tr(R.string.s_youqitabuju_zhengzaicaozuo))
+            return
+        }
+        val state = _uiState.value
+        val deletingApplied = state.appliedLayoutId == layoutId &&
+            (state.hasAppliedLayout || state.appliedLayoutId.isNotBlank())
+        val name = state.layouts.firstOrNull { it.layout.id == layoutId }
+            ?.layout?.name?.ifBlank { null }
+            ?: InstalledItemStore.get(context, InstalledItemStore.KIND_LAYOUT, layoutId)
+                ?.name?.ifBlank { null }
+            ?: layoutId
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                val ok = LayoutStore.deleteDownload(context, layoutId)
+                if (ok && deletingApplied) {
+                    XimeIndexSource.resetLayout(context, SettingsPreferences.getAppliedLayoutFiles(context))
+                }
+                ok
+            }
+            if (!deleted) {
+                showToast(tr(R.string.s_shanchushibai))
+                return@launch
+            }
+            if (deletingApplied) {
+                SettingsPreferences.clearAppliedLayout(context)
+                reloadKeyboardConfig()
+            }
+            MarketUpdateChecker.refreshNow(context)
+            _uiState.update { st ->
+                st.copy(
+                    downloadedVersions = st.downloadedVersions - layoutId,
+                    layouts = st.layouts.map {
+                        if (it.layout.id == layoutId) it.copy(downloadedVersion = null) else it
+                    },
+                    toastMessage = tr(R.string.s_buju_yishanchu, name),
+                )
+            }
+            if (deletingApplied) refreshAppliedState()
+        }
+    }
+
     /** 刷新本页状态：重载键盘配置、当前应用布局与已下载/导入布局。 */
     fun refreshLocalState() {
         reloadKeyboardConfig()
