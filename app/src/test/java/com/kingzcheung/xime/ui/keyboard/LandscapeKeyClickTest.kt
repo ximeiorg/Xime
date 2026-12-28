@@ -55,6 +55,34 @@ class LandscapeKeyClickTest {
     }
 
     @Test
+    fun cursorGestureVetoesClick() {
+        assertFalse(
+            shouldEmitLandscapeClick(
+                clickEmitted = false,
+                hasTriggeredSwipeUp = false,
+                hasTriggeredSwipeDown = false,
+                hasTriggeredSwipeLeft = false,
+                hasTriggeredSwipeRight = false,
+                cursorGestureActive = true,
+            )
+        )
+    }
+
+    @Test
+    fun horizontalMoveVetoesClick() {
+        assertFalse(
+            shouldEmitLandscapeClick(
+                clickEmitted = false,
+                hasTriggeredSwipeUp = false,
+                hasTriggeredSwipeDown = false,
+                hasTriggeredSwipeLeft = false,
+                hasTriggeredSwipeRight = false,
+                horizontalMoved = true,
+            )
+        )
+    }
+
+    @Test
     fun secondClickInSameGestureIsDropped() {
         assertFalse(
             shouldEmitLandscapeClick(

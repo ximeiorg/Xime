@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
@@ -399,138 +402,139 @@ fun ClipboardView(
 
         Spacer(modifier = Modifier.height(if (isWide) 15.dp else bottomPaddingDp.dp))
 
-        menuAnchor?.let { anchor ->
-            val menuItems = if (anchor.tab == 0) {
-                if (anchor.item.isImage) {
-                    // 图片条目：拆词/快捷发送无意义（文本操作），只剩多选 + 删除
-                    listOf(
-                        LongPressMenuEntry(
-                            icon = Icons.Default.DoneAll,
-                            label = tr(R.string.s_duoxuan),
-                            onClick = {
-                                isMultiSelect = true
-                                selectedIds = emptySet()
-                            }
-                        ),
-                        LongPressMenuEntry(
-                            icon = Icons.Default.Delete,
-                            label = tr(R.string.s_shanchu),
-                            tint = MaterialTheme.colorScheme.error,
-                            onClick = {
-                                viewModel.removeClipboardItem(anchor.item.id)
-                            }
-                        )
-                    )
-                } else {
-                    listOf(
-                        LongPressMenuEntry(
-                            icon = Icons.Default.ContentCut,
-                            label = tr(R.string.s_chaici),
-                            onClick = {
-                                onSplitWords(anchor.item.text, anchor.item.id)
-                            }
-                        ),
-                        LongPressMenuEntry(
-                            icon = Icons.Outlined.StarBorder,
-                            label = tr(R.string.s_kuaijie),
-                            onClick = {
-                                viewModel.addToQuickSend(anchor.item.id)
-                            }
-                        ),
-                        LongPressMenuEntry(
-                            icon = Icons.Default.DoneAll,
-                            label = tr(R.string.s_duoxuan),
-                            onClick = {
-                                isMultiSelect = true
-                                selectedIds = emptySet()
-                            }
-                        ),
-                        LongPressMenuEntry(
-                            icon = Icons.Default.Delete,
-                            label = tr(R.string.s_shanchu),
-                            tint = MaterialTheme.colorScheme.error,
-                            onClick = {
-                                viewModel.removeClipboardItem(anchor.item.id)
-                            }
-                        )
-                    )
-                }
-            } else {
-                listOfNotNull(
+    }
+
+    menuAnchor?.let { anchor ->
+        val menuItems = if (anchor.tab == 0) {
+            if (anchor.item.isImage) {
+                // 图片条目：拆词/快捷发送无意义（文本操作），只剩多选 + 删除
+                listOf(
                     LongPressMenuEntry(
-                        icon = Icons.Filled.PushPin,
-                        label = tr(R.string.s_zhiding),
+                        icon = Icons.Default.DoneAll,
+                        label = tr(R.string.s_duoxuan),
                         onClick = {
-                            viewModel.togglePinQuickSend(anchor.item.id)
+                            isMultiSelect = true
+                            selectedIds = emptySet()
                         }
                     ),
-                    onQuickSendEditItem?.let { edit ->
-                        LongPressMenuEntry(
-                            icon = Icons.Default.Create,
-                            label = tr(R.string.s_bianji),
-                            onClick = {
-                                edit(anchor.item.id, anchor.item.text, anchor.item.code)
-                            }
-                        )
-                    },
                     LongPressMenuEntry(
                         icon = Icons.Default.Delete,
                         label = tr(R.string.s_shanchu),
                         tint = MaterialTheme.colorScheme.error,
                         onClick = {
-                            viewModel.removeQuickSendItem(anchor.item.id)
+                            viewModel.removeClipboardItem(anchor.item.id)
+                        }
+                    )
+                )
+            } else {
+                listOf(
+                    LongPressMenuEntry(
+                        icon = Icons.Default.ContentCut,
+                        label = tr(R.string.s_chaici),
+                        onClick = {
+                            onSplitWords(anchor.item.text, anchor.item.id)
+                        }
+                    ),
+                    LongPressMenuEntry(
+                        icon = Icons.Outlined.StarBorder,
+                        label = tr(R.string.s_kuaijie),
+                        onClick = {
+                            viewModel.addToQuickSend(anchor.item.id)
+                        }
+                    ),
+                    LongPressMenuEntry(
+                        icon = Icons.Default.DoneAll,
+                        label = tr(R.string.s_duoxuan),
+                        onClick = {
+                            isMultiSelect = true
+                            selectedIds = emptySet()
+                        }
+                    ),
+                    LongPressMenuEntry(
+                        icon = Icons.Default.Delete,
+                        label = tr(R.string.s_shanchu),
+                        tint = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            viewModel.removeClipboardItem(anchor.item.id)
                         }
                     )
                 )
             }
-            val previewFile = if (anchor.item.isImage) imageFileOf?.invoke(anchor.item) else null
-            LongPressMenuOverlay(
-                text = if (anchor.item.isImage) clipboardImageLabel(anchor.item) else anchor.item.text,
-                isLeftColumn = anchor.isLeftColumn,
-                backgroundColor = backgroundColor,
-                contentBgColor = itemBgColor,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                // 图片条目给出真实预览；文件已被配额淘汰时为 null，退回文案。
-                imageFile = previewFile,
-                // 用入库时记录的宽高决定预览框尺寸：不读解码后的 intrinsic（加载前后不跳动），
-                // 也让 1:80 这种长截图有稳定的框可用
-                imageAspectRatio = if (anchor.item.width > 0 && anchor.item.height > 0) {
-                    anchor.item.width.toFloat() / anchor.item.height
-                } else 0f,
-                dragKey = anchor.item.id,
-                // 拖拽发送挂在预览卡片上：长按菜单已弹出，再按住预览拖出即发送。
-                // 列表卡片本身只负责点击/长按，不再被拖拽抢占长按。
-                onStartDrag = if (isMultiSelect) null else {
-                    {
-                        val ok = ClipboardDragSender.startDragAndDrop(view, anchor.item, previewFile)
-                        if (ok) {
-                            // 收起浮层，露出目标应用的接收区域（与列表直接拖拽的行为一致）
-                            menuAnchor = null
-                            onDragSendStarted?.invoke()
-                        }
-                        ok
+        } else {
+            listOfNotNull(
+                LongPressMenuEntry(
+                    icon = Icons.Filled.PushPin,
+                    label = tr(R.string.s_zhiding),
+                    onClick = {
+                        viewModel.togglePinQuickSend(anchor.item.id)
                     }
+                ),
+                onQuickSendEditItem?.let { edit ->
+                    LongPressMenuEntry(
+                        icon = Icons.Default.Create,
+                        label = tr(R.string.s_bianji),
+                        onClick = {
+                            edit(anchor.item.id, anchor.item.text, anchor.item.code)
+                        }
+                    )
                 },
-                onDismiss = { menuAnchor = null },
-                menuItems = menuItems
+                LongPressMenuEntry(
+                    icon = Icons.Default.Delete,
+                    label = tr(R.string.s_shanchu),
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = {
+                        viewModel.removeQuickSendItem(anchor.item.id)
+                    }
+                )
             )
         }
-
-        if (showClearConfirm) {
-            ClearClipboardConfirmOverlay(
-                itemCount = clipboardItems.size,
-                backgroundColor = backgroundColor,
-                cardBgColor = itemBgColor,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                onCancel = { showClearConfirm = false },
-                onConfirm = {
-                    showClearConfirm = false
-                    viewModel.clearClipboard()
+        val previewFile = if (anchor.item.isImage) imageFileOf?.invoke(anchor.item) else null
+        LongPressMenuOverlay(
+            text = if (anchor.item.isImage) clipboardImageLabel(anchor.item) else anchor.item.text,
+            isLeftColumn = anchor.isLeftColumn,
+            backgroundColor = backgroundColor,
+            contentBgColor = itemBgColor,
+            textColor = textColor,
+            subTextColor = subTextColor,
+            // 图片条目给出真实预览；文件已被配额淘汰时为 null，退回文案。
+            imageFile = previewFile,
+            // 用入库时记录的宽高决定预览框尺寸：不读解码后的 intrinsic（加载前后不跳动），
+            // 也让 1:80 这种长截图有稳定的框可用
+            imageAspectRatio = if (anchor.item.width > 0 && anchor.item.height > 0) {
+                anchor.item.width.toFloat() / anchor.item.height
+            } else 0f,
+            dragKey = anchor.item.id,
+            // 拖拽发送挂在预览卡片上：长按菜单已弹出，再按住预览拖出即发送。
+            // 列表卡片本身只负责点击/长按，不再被拖拽抢占长按。
+            onStartDrag = if (isMultiSelect) null else {
+                {
+                    val ok = ClipboardDragSender.startDragAndDrop(view, anchor.item, previewFile)
+                    if (ok) {
+                        // 收起浮层，露出目标应用的接收区域（与列表直接拖拽的行为一致）
+                        menuAnchor = null
+                        onDragSendStarted?.invoke()
+                    }
+                    ok
                 }
-            )
-        }
+            },
+            onDismiss = { menuAnchor = null },
+            menuItems = menuItems
+        )
+    }
+
+    if (showClearConfirm) {
+        ClearClipboardConfirmOverlay(
+            itemCount = clipboardItems.size,
+            backgroundColor = backgroundColor,
+            cardBgColor = itemBgColor,
+            textColor = textColor,
+            subTextColor = subTextColor,
+            onCancel = { showClearConfirm = false },
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clearClipboard()
+            }
+        )
     }
     }
 }
@@ -869,6 +873,10 @@ fun LongPressMenuOverlay(
             val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
             val menuWidth = (MENU_CARD_WIDTH * fontScale)
                 .coerceAtMost(maxWidth * 0.62f)
+            // 横屏键盘/面板高度有限：菜单高度不得超过容器，超出时卡片内部滚动；
+            // 矮屏同时收紧菜单项上下内边距，尽量一屏展示全部选项。
+            val menuMaxHeight = (maxHeight - 4.dp).coerceAtLeast(0.dp)
+            val compactMenu = maxHeight < 220.dp
             val preview: @Composable () -> Unit = {
                 ContentCard(
                     text = text,
@@ -895,17 +903,19 @@ fun LongPressMenuOverlay(
                         preview()
                     }
                     MenuCard(
-                        modifier = Modifier.width(menuWidth),
+                        modifier = Modifier.width(menuWidth).heightIn(max = menuMaxHeight),
                         menuItems = menuItems,
                         cardBgColor = contentBgColor,
-                        onDismiss = onDismiss
+                        onDismiss = onDismiss,
+                        compact = compactMenu,
                     )
                 } else {
                     MenuCard(
-                        modifier = Modifier.width(menuWidth),
+                        modifier = Modifier.width(menuWidth).heightIn(max = menuMaxHeight),
                         menuItems = menuItems,
                         cardBgColor = contentBgColor,
-                        onDismiss = onDismiss
+                        onDismiss = onDismiss,
+                        compact = compactMenu,
                     )
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         preview()
@@ -1011,13 +1021,18 @@ private fun MenuCard(
     cardBgColor: Color,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = cardBgColor
     ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = if (compact) 4.dp else 6.dp)
+        ) {
             menuItems.forEachIndexed { index, entry ->
                 if (index > 0) {
                     HorizontalDivider(
@@ -1029,6 +1044,7 @@ private fun MenuCard(
                     icon = entry.icon,
                     label = entry.label,
                     tint = entry.tint ?: MaterialTheme.colorScheme.onSurface,
+                    compact = compact,
                     onClick = {
                         onDismiss()
                         entry.onClick()
@@ -1044,13 +1060,14 @@ fun LongPressMenuItem(
     icon: ImageVector,
     label: String,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .padding(horizontal = 13.dp, vertical = if (compact) 8.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
