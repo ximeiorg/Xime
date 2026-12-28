@@ -669,6 +669,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     applyWindowBackground()
                     updateCursorUpdateMonitoring()
                 }
+                SettingsPreferences.KEY_KEYBOARD_LAYOUT_MODE -> {
+                    serviceScope.launch(Dispatchers.IO) {
+                        KeysConfigHelper.loadConfig(this@XimeInputMethodService)
+                    }
+                }
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(sharedPrefsListener)
@@ -2871,6 +2876,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         loadDarkModePreference()
         applyWindowBackground()
         updateCursorUpdateMonitoring()
+        // 折叠屏切换内外屏会跨手机 / 平板档：仅在设备档真正变化时后台重载键盘配置，
+        // configVersion 驱动键盘重组；普通旋转 / 深色模式等配置变化不触发解析。
+        if (KeysConfigHelper.isConfigLoaded() && KeysConfigHelper.needsDeviceModeReload(this@XimeInputMethodService)) {
+            serviceScope.launch(Dispatchers.IO) {
+                KeysConfigHelper.loadConfig(this@XimeInputMethodService)
+            }
+        }
         if (localeChanged) {
             // 系统语言变化：刷新全局取词并重建键盘，Compose 才能取到新语言资源
             com.kingzcheung.xime.i18n.UiText.init(AppLocale.wrap(this))

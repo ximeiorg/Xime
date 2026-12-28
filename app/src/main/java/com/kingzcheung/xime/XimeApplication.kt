@@ -62,12 +62,20 @@ class XimeApplication : Application(), ImageLoaderFactory {
         com.kingzcheung.xime.i18n.UiText.init(
             com.kingzcheung.xime.settings.AppLocale.wrap(this)
         )
+        SettingsPreferences.initKeyboardLayoutMode(this)
         // 系统语言/区域变化时刷新全局取词 Context（界面由 Activity/IME 自行重建）
         registerComponentCallbacks(object : android.content.ComponentCallbacks {
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
                 com.kingzcheung.xime.i18n.UiText.init(
                     com.kingzcheung.xime.settings.AppLocale.wrap(this@XimeApplication)
                 )
+                // 折叠屏展开/折叠等屏幕尺寸变化可能跨手机 / 平板档：配置缓存需按新设备档重算；
+                // 仅设备档真正变化时才后台重载，旋转 / 深色模式等配置变化不做额外解析。
+                if (KeysConfigHelper.isConfigLoaded() && KeysConfigHelper.needsDeviceModeReload(this@XimeApplication)) {
+                    applicationScope.launch {
+                        KeysConfigHelper.loadConfig(this@XimeApplication)
+                    }
+                }
             }
 
             override fun onLowMemory() = Unit

@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,12 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.R
 import com.kingzcheung.xime.i18n.tr
+import com.kingzcheung.xime.settings.KeyboardLayoutMode
+import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.settings.TABLET_SMALLEST_WIDTH_DP
 import kotlin.math.roundToInt
 
 /**
@@ -58,9 +64,16 @@ fun LayoutDisplaySettingsContent(
     onNavigateToMarket: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    // 键盘布局模式只对大屏（平板 / 折叠屏展开）有意义，普通手机不显示该选项
+    val showKeyboardLayoutMode =
+        LocalConfiguration.current.smallestScreenWidthDp >= TABLET_SMALLEST_WIDTH_DP
     val letterSizeLevels = SettingsPreferences.QWERTY_LETTER_SIZE_LEVELS
     val pageSizePref = SettingsPreferences.getPageSize(context)
         .takeIf { it > 0 } ?: SettingsPreferences.DEFAULT_PAGE_SIZE
+
+    var keyboardLayoutMode by remember {
+        mutableStateOf(SettingsPreferences.getKeyboardLayoutMode(context))
+    }
 
     var hardwareKeyboardDetection by remember {
         mutableStateOf(SettingsPreferences.isHardwareKeyboardDetectionEnabled(context))
@@ -120,6 +133,47 @@ fun LayoutDisplaySettingsContent(
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (showKeyboardLayoutMode) {
+                item {
+                    SettingCard(
+                        title = tr(R.string.s_jianpanbuju_moshi),
+                        subtitle = tr(R.string.s_jianpanbuju_moshi_shuoming),
+                        content = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    KeyboardLayoutMode.AUTO to tr(R.string.s_zidong),
+                                    KeyboardLayoutMode.PHONE to tr(R.string.s_shouji),
+                                    KeyboardLayoutMode.TABLET to tr(R.string.s_pingban),
+                                ).forEach { (mode, label) ->
+                                    FilterChip(
+                                        selected = keyboardLayoutMode == mode,
+                                        onClick = {
+                                            if (keyboardLayoutMode != mode) {
+                                                keyboardLayoutMode = mode
+                                                SettingsPreferences.setKeyboardLayoutMode(context, mode)
+                                                // 设备档变化：后台重载键盘配置（configVersion 驱动键盘重组）
+                                                val appContext = context.applicationContext
+                                                Thread {
+                                                    KeysConfigHelper.loadConfig(appContext)
+                                                }.start()
+                                            }
+                                        },
+                                        label = { Text(label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+
             item {
                 SettingCard(
                     title = tr(R.string.s_shitijianpanjiance),

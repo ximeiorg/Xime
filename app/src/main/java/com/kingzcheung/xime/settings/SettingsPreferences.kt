@@ -2,6 +2,7 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateOf
 import com.kingzcheung.xime.clipboard.ClipboardImageStore
 import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 
@@ -22,6 +23,10 @@ object SettingsPreferences {
     private const val KEY_PENDING_DICT_MERGE = "pending_dict_merge"
     private const val KEY_SETUP_COMPLETED = "setup_completed"
     private const val KEY_DARK_MODE = "dark_mode"
+    const val KEY_KEYBOARD_LAYOUT_MODE = "keyboard_layout_mode"
+    private val keyboardLayoutModeState = mutableStateOf(KeyboardLayoutMode.AUTO)
+    @Volatile
+    private var keyboardLayoutModeLoaded = false
     private const val KEY_VERBOSE_LOGGING = "verbose_logging"
     private const val KEY_PLUGIN_DEV_MODE = "plugin_dev_mode"
     /** 按键坐标日志开关（相邻键纠错数据采集，默认关闭）。 */
@@ -445,6 +450,26 @@ object SettingsPreferences {
     
     fun setKeyboardTheme(context: Context, themeId: String) {
         getPrefs(context).edit().putString(KEY_KEYBOARD_THEME, themeId).apply()
+    }
+
+    /** 应用启动时从 SharedPreferences 装载布局模式（Compose isTablet 依赖该状态）。 */
+    fun initKeyboardLayoutMode(context: Context) {
+        val mode = runCatching {
+            KeyboardLayoutMode.fromValue(getPrefs(context).getString(KEY_KEYBOARD_LAYOUT_MODE, null))
+        }.getOrDefault(KeyboardLayoutMode.AUTO)
+        keyboardLayoutModeState.value = mode
+        keyboardLayoutModeLoaded = true
+    }
+
+    fun getKeyboardLayoutMode(context: Context): KeyboardLayoutMode {
+        if (!keyboardLayoutModeLoaded) initKeyboardLayoutMode(context)
+        return keyboardLayoutModeState.value
+    }
+
+    fun setKeyboardLayoutMode(context: Context, mode: KeyboardLayoutMode) {
+        keyboardLayoutModeState.value = mode
+        keyboardLayoutModeLoaded = true
+        getPrefs(context).edit().putString(KEY_KEYBOARD_LAYOUT_MODE, mode.value).apply()
     }
 
     

@@ -2,6 +2,8 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import android.content.res.AssetManager
+import android.content.res.Configuration
+import android.content.res.Resources
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +68,64 @@ class KeysConfigLayoutReloadTest {
             listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", ";"),
             KeysConfigHelper.getRowsLayout(false).rows[1].keys,
         )
+    }
+
+    /**
+     * 回归测试（issue #1449）：折叠屏展开 → 平板档解析到 qwerty_tablet，折叠回手机档后
+     * 即使 xime.custom.yaml 未变化，也必须重新按新设备档解析布局（旧实现只比较 YAML stamp）。
+     */
+    @Test
+    fun `设备档在手机与平板间变化时重新解析布局`() {
+        val filesDir = tmp.newFolder("files-fold")
+        File(filesDir, "rime").mkdirs()
+
+        val yaml = """
+            keyboard:
+              qwerty:
+                layout:
+                  rows:
+                    - [q, w, e, r, t, y, u, i, o, p]
+                    - [a, s, d, f, g, h, j, k, l]
+                    - [shift, z, x, c, v, b, n, m, delete]
+                    - [mode_change, comma, space, earth, enter]
+              qwerty_tablet:
+                layout:
+                  rows:
+                    - [tab, q, w, e, r, t, y, u, i, o, p, delete]
+                    - [caps, a, s, d, f, g, h, j, k, l, enter]
+                    - [shift_left, z, x, c, v, b, n, m, comma, period, shift_right]
+                    - [mode_change, emoji, space, cursor_left, cursor_right, mode_change]
+                keys:
+                  tab: { width: 1.1, tap: { action: tab, bubble: false } }
+        """.trimIndent()
+
+        val assets = mock<AssetManager>()
+        whenever(assets.open("xime.yaml")).thenAnswer { ByteArrayInputStream(yaml.toByteArray()) }
+        whenever(assets.open("xime.custom.yaml")).thenThrow(IOException("not in assets"))
+
+        val resources = mock<Resources>()
+        val configuration = Configuration().apply { smallestScreenWidthDp = 800 }
+        whenever(resources.configuration).thenReturn(configuration)
+
+        val context = mock<Context>()
+        whenever(context.assets).thenReturn(assets)
+        whenever(context.filesDir).thenReturn(filesDir)
+        whenever(context.resources).thenReturn(resources)
+
+        // 先按平板档加载（配置里未声明 custom，走 assets 兜底不会命中 SharedPreferences）
+        SettingsPreferences.initKeyboardLayoutMode(context)
+        KeysConfigHelper.loadConfig(context)
+        assertEquals(true, KeysConfigHelper.loadedTabletMode())
+        assertEquals("tab", KeysConfigHelper.getRowsLayout(false).rows[0].keys.first())
+        assertEquals(false, KeysConfigHelper.needsDeviceModeReload(context))
+
+        // 模拟折叠回外屏：smallestScreenWidthDp 降到手机档，YAML 无变化也需重载
+        configuration.smallestScreenWidthDp = 360
+        assertEquals(true, KeysConfigHelper.needsDeviceModeReload(context))
+        KeysConfigHelper.loadConfig(context)
+        assertEquals("q", KeysConfigHelper.getRowsLayout(false).rows[0].keys.first())
+        assertEquals("shift", KeysConfigHelper.getRowsLayout(false).rows[2].keys.first())
+        assertEquals(false, KeysConfigHelper.needsDeviceModeReload(context))
     }
 
     /**
