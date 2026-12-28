@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -31,14 +32,13 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.twotone.Storefront
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +95,7 @@ fun LayoutLocalContent(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
     var confirmApplyId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showWirelessSheet by remember { mutableStateOf(false) }
     val importLauncher = rememberLauncherForActivityResult(
@@ -199,6 +200,36 @@ fun LayoutLocalContent(
         )
     }
 
+    pendingDeleteId?.let { id ->
+        val name = downloadedRows.firstOrNull { it.id == id }?.name ?: id
+        val isApplied = hasApplied && uiState.appliedLayoutId == id
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text(tr(R.string.s_shanchubuju)) },
+            text = {
+                Column {
+                    Text(tr(R.string.s_queding_shanchubuju, name))
+                    if (isApplied) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            tr(R.string.s_shanchudangqianbuju_tishi),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteId = null
+                    viewModel.deleteDownloadedLayout(id)
+                }) { Text(tr(R.string.s_shanchu), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteId = null }) { Text(tr(R.string.s_quxiao)) }
+            },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -277,197 +308,234 @@ fun LayoutLocalContent(
             )
         },
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
+                .padding(padding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column {
-                    // 默认布局
-                    DownloadedLayoutItemRow(
+            // 默认布局
+            item(key = "default") {
+                LayoutItemCard(
+                    row = DownloadedLayoutRow(
+                        id = "__default__",
+                        item = null,
+                        name = tr(R.string.s_buju_moren),
+                        description = tr(R.string.s_xitongneizhibuju),
+                        author = "",
+                        version = "",
+                        coverUrl = null,
+                    ),
+                    applied = !hasApplied,
+                    installing = false,
+                    currentMeta = null,
+                    statusText = if (hasApplied) tr(R.string.s_weishiyong) else tr(R.string.s_dangqianshiyongzhong),
+                    onApply = { confirmReset = true },
+                )
+            }
+
+            // 当前布局不在已下载列表中（本地导入 / 自定义 / 旧版已应用布局）时也显示一行
+            if (hasApplied && !appliedIsDownloaded) {
+                item(key = "current") {
+                    val imported = uiState.appliedLayoutId == IMPORTED_LAYOUT_ID
+                    val custom = uiState.appliedLayoutId.isBlank()
+                    LayoutItemCard(
                         row = DownloadedLayoutRow(
-                            id = "__default__",
+                            id = "__current__",
                             item = null,
-                            name = tr(R.string.s_buju_moren),
-                            description = tr(R.string.s_xitongneizhibuju),
+                            name = when {
+                                imported -> tr(R.string.s_bendidaorubuju)
+                                custom -> tr(R.string.s_zidingyibuju)
+                                appliedMeta?.name?.isNotBlank() == true -> appliedMeta.name
+                                else -> uiState.appliedLayoutId
+                            },
+                            description = when {
+                                custom -> tr(R.string.s_jianceshi_zidingyi_buju)
+                                appliedMeta?.name?.isNotBlank() == true -> "v${uiState.appliedVersion}"
+                                else -> ""
+                            },
                             author = "",
-                            version = "",
+                            version = uiState.appliedVersion,
                             coverUrl = null,
                         ),
-                        applied = !hasApplied,
+                        applied = true,
                         installing = false,
-                        currentMeta = null,
-                        onApply = { confirmReset = true },
+                        currentMeta = if (appliedFiles.isNotEmpty()) tr(R.string.s_gewenjian, appliedFiles.size) else null,
+                        statusText = tr(R.string.s_dangqianshiyongzhong),
+                        onApply = {},
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 78.dp, end = 14.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-
-                    // 当前布局不在已下载列表中（本地导入 / 自定义 / 旧版已应用布局）时也显示一行
-                    if (hasApplied && !appliedIsDownloaded) {
-                        val imported = uiState.appliedLayoutId == IMPORTED_LAYOUT_ID
-                        val custom = uiState.appliedLayoutId.isBlank()
-                        DownloadedLayoutItemRow(
-                            row = DownloadedLayoutRow(
-                                id = "__current__",
-                                item = null,
-                                name = when {
-                                    imported -> tr(R.string.s_bendidaorubuju)
-                                    custom -> tr(R.string.s_zidingyibuju)
-                                    appliedMeta?.name?.isNotBlank() == true -> appliedMeta.name
-                                    else -> uiState.appliedLayoutId
-                                },
-                                description = when {
-                                    custom -> tr(R.string.s_jianceshi_zidingyi_buju)
-                                    appliedMeta?.name?.isNotBlank() == true -> "v${uiState.appliedVersion}"
-                                    else -> ""
-                                },
-                                author = "",
-                                version = uiState.appliedVersion,
-                                coverUrl = null,
-                            ),
-                            applied = true,
-                            installing = false,
-                            currentMeta = if (appliedFiles.isNotEmpty()) tr(R.string.s_gewenjian, appliedFiles.size) else null,
-                            onApply = {},
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 78.dp, end = 14.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
-                    }
-
-                    downloadedRows.forEachIndexed { index, row ->
-                        DownloadedLayoutItemRow(
-                            row = row,
-                            applied = uiState.appliedLayoutId == row.id,
-                            installing = uiState.installingId == row.id,
-                            currentMeta = null,
-                            onApply = { confirmApplyId = row.id },
-                        )
-                        if (index != downloadedRows.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 78.dp, end = 14.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
-                        }
-                    }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+
+            if (downloadedRows.isNotEmpty()) {
+                item(key = "downloaded_header") {
+                    Text(
+                        tr(R.string.s_yixiazaibuju),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+                items(downloadedRows, key = { "layout_${it.id}" }) { row ->
+                    val applied = uiState.appliedLayoutId == row.id
+                    LayoutItemCard(
+                        row = row,
+                        applied = applied,
+                        installing = uiState.installingId == row.id,
+                        currentMeta = null,
+                        statusText = if (applied) {
+                            tr(R.string.s_dangqianshiyongzhong)
+                        } else {
+                            tr(R.string.s_yixiazai)
+                        },
+                        onApply = { confirmApplyId = row.id },
+                        onDelete = { pendingDeleteId = row.id },
+                    )
+                }
+            }
+
+            item { Spacer(Modifier.height(8.dp)) }
         }
     }
 }
 
 @Composable
-private fun DownloadedLayoutItemRow(
+private fun LayoutItemCard(
     row: DownloadedLayoutRow,
     applied: Boolean,
     installing: Boolean,
     currentMeta: String?,
+    statusText: String,
     onApply: () -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val schemeReady = row.item?.let { it.schemeReady } ?: true
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Surface(
-            modifier = Modifier.size(52.dp),
-            shape = RoundedCornerShape(11.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-        ) {
-            if (row.coverUrl != null) {
-                AsyncImage(
-                    model = row.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.Keyboard,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(26.dp),
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(52.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    if (row.coverUrl != null) {
+                        AsyncImage(
+                            model = row.coverUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.Keyboard,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        row.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (row.description.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            row.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = settingsSecondaryColor(),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val metaParts = buildList {
+                        row.author.takeIf { it.isNotBlank() }?.let { add(tr(R.string.s_zuozhe_2, it)) }
+                        row.version.takeIf { it.isNotBlank() }?.let {
+                            add(if (it == LayoutStore.LOCAL_VERSION) it else "v$it")
+                        }
+                        currentMeta?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    }
+                    if (metaParts.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            metaParts.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                row.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (row.description.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    row.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = settingsSecondaryColor(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val metaParts = buildList {
-                row.author.takeIf { it.isNotBlank() }?.let { add(tr(R.string.s_zuozhe_2, it)) }
-                row.version.takeIf { it.isNotBlank() }?.let {
-                    add(if (it == LayoutStore.LOCAL_VERSION) it else "v$it")
-                }
-                currentMeta?.takeIf { it.isNotBlank() }?.let { add(it) }
-            }
-            if (metaParts.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    metaParts.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        when {
-            installing -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (installing) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(tr(R.string.s_yingyongzhong), style = MaterialTheme.typography.labelSmall)
+                } else {
+                    Text(
+                        statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (applied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    )
                 }
-            }
-
-            applied -> Text(
-                tr(R.string.s_dangqianshiyongzhong),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            row.item != null && !row.item.schemeReady -> OutlinedButton(onClick = {}, enabled = false) {
-                Text(tr(R.string.s_queshaoyilai))
-            }
-
-            else -> Button(
-                onClick = onApply,
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Text(tr(R.string.s_yingyong))
+                Spacer(Modifier.weight(1f))
+                if (!installing && !applied) {
+                    if (!schemeReady) {
+                        OutlinedButton(
+                            onClick = {},
+                            enabled = false,
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        ) {
+                            Text(tr(R.string.s_queshaoyilai), style = MaterialTheme.typography.labelSmall)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onApply,
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        ) {
+                            Text(tr(R.string.s_yingyong), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                if (!installing && onDelete != null) {
+                    if (!applied) Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onDelete,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(tr(R.string.s_shanchu), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
     }
