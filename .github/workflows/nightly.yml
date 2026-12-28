@@ -127,7 +127,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Set up Rust (P2P JNI)
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.120.0
 
       - name: Build P2P native libs
         run: bash scripts/build-p2p-android.sh
@@ -199,7 +199,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Rust (xime-plugin CLI)
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.120.0
 
       - name: Cache cargo
         uses: actions/cache@v6
