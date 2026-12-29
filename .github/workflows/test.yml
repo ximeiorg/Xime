@@ -79,7 +79,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Set up Rust (xime-plugin CLI)
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.120.0
 
       - name: Cache cargo
         uses: actions/cache@v6
@@ -191,7 +191,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Set up Rust (P2P JNI)
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.120.0
 
       - name: Build P2P native libs
         # P2pNativeSmokeTest 断言包内 .so 真的链进去了，缺这一步必红
