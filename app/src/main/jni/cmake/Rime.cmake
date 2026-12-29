@@ -58,7 +58,13 @@ if(IS_SYMLINK "${T9_PLUGIN_LINK}")
 elseif(EXISTS "${T9_PLUGIN_LINK}")
   file(REMOVE_RECURSE "${T9_PLUGIN_LINK}")
 endif()
-file(CREATE_LINK "../../librime-t9"
+# Windows 根据源路径判断链接类型；相对路径会被当成不存在的文件。
+if(CMAKE_HOST_WIN32)
+  set(RIME_PLUGIN_SOURCE "${CMAKE_SOURCE_DIR}")
+else()
+  set(RIME_PLUGIN_SOURCE "../..")
+endif()
+file(CREATE_LINK "${RIME_PLUGIN_SOURCE}/librime-t9"
      "${T9_PLUGIN_LINK}" SYMBOLIC)
 
 # librime-correction 同样用符号链接接入（原理同上）
@@ -68,7 +74,7 @@ if(IS_SYMLINK "${CORRECTION_PLUGIN_LINK}")
 elseif(EXISTS "${CORRECTION_PLUGIN_LINK}")
   file(REMOVE_RECURSE "${CORRECTION_PLUGIN_LINK}")
 endif()
-file(CREATE_LINK "../../librime-correction"
+file(CREATE_LINK "${RIME_PLUGIN_SOURCE}/librime-correction"
      "${CORRECTION_PLUGIN_LINK}" SYMBOLIC)
 
 # librime-lua 需要特殊命名 lua
@@ -76,10 +82,9 @@ file(COPY "${CMAKE_SOURCE_DIR}/librime-lua/"
      DESTINATION "${CMAKE_SOURCE_DIR}/librime/plugins/lua")
 
 # librime-lua thirdparty 依赖（Lua 5.4 源码）
-if(NOT EXISTS "${CMAKE_SOURCE_DIR}/librime/plugins/lua/thirdparty")
-  file(COPY "${CMAKE_SOURCE_DIR}/librime-lua-deps/"
-       DESTINATION "${CMAKE_SOURCE_DIR}/librime/plugins/lua/thirdparty")
-endif()
+# 不能只检查 thirdparty 目录：未完整同步时目录可能只有 .git。
+file(COPY "${CMAKE_SOURCE_DIR}/librime-lua-deps/lua5.4"
+     DESTINATION "${CMAKE_SOURCE_DIR}/librime/plugins/lua/thirdparty")
 
 option(BUILD_TEST "" OFF)
 option(BUILD_STATIC "" ON)

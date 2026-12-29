@@ -412,7 +412,7 @@ val downloadRimeScheme by tasks.registering {
 val syncT9Plugin by tasks.registering {
     val authoritative = file("src/main/jni/librime-t9")
     val mirror = file("src/main/jni/librime/plugins/librime-t9")
-    val expectedTarget = Paths.get("../../librime-t9")
+    val expectedTarget = if (File.separatorChar == '\\') authoritative.toPath() else Paths.get("../../librime-t9")
     inputs.dir(authoritative)
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .optional(true)
