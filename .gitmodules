@@ -26,3 +26,7 @@
 	ignore = untracked
 	path = app/src/main/jni/MNN
 	url = https://github.com/alibaba/MNN
+[submodule "third_party/tinyasr"]
+	path = third_party/tinyasr
+	url = https://github.com/dkaraush/tinyasr.git
+	shallow = true
