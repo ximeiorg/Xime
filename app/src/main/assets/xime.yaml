@@ -617,6 +617,8 @@ keyboard:
     # ── 按键布局模式（仅 26 键键盘支持；九键/笔画等其余键盘固定 standard，配置不生效）──
     # standard: 默认布局（主文字居中，下滑提示在底部）
     # compact: 紧凑布局（主文字在左上，下滑提示占满键帽中部）
+    # 任意键可在 keys.<id> 写 button_layout: standard|compact 覆盖段级布局
+    # （例如 compact 键盘下把地球键设回 standard 让图标居中）
     button_layout: standard
     layout:
       # ── 行宽与对齐（均可选，写在 layout 下作用于整段键盘）──
@@ -691,6 +693,8 @@ keyboard:
     # ── 按键布局模式 ──
     # standard: 默认布局（主文字居中，下滑提示在底部）
     # compact: 紧凑布局（主文字在左上，下滑提示占满键帽中部）
+    # 任意键可在 keys.<id> 写 button_layout: standard|compact 覆盖段级布局
+    # （例如 compact 键盘下把地球键设回 standard 让图标居中）
     button_layout: standard
     layout:
       # ── 行宽与对齐（均可选，写在 layout 下作用于整段键盘）──
