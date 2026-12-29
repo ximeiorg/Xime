@@ -6,6 +6,9 @@ import com.kingzcheung.xime.i18n.tr
 
 import android.content.Context
 import com.kingzcheung.xime.util.FileLogger
+import com.kingzcheung.xime.settings.MarketVersionStore
+import top.jkkoi.xime.model.TinyAsrModelInstaller
+import top.jkkoi.xime.model.TinyAsrModelResources
 import java.io.File
 
 object ModelManager {
@@ -13,7 +16,7 @@ object ModelManager {
     private const val TAG = "ModelManager"
 
     private var initialized = false
-    private val _modelsFlow = kotlinx.coroutines.flow.MutableStateFlow<List<ModelInfo>>(emptyList())
+    private val _modelsFlow = kotlinx.coroutines.flow.MutableStateFlow(TinyAsrModelResources.withBuiltIn(emptyList()))
 
     /** 可观察的模型清单（远程 index 加载后自动更新） */
     val modelsFlow: kotlinx.coroutines.flow.StateFlow<List<ModelInfo>> = _modelsFlow
@@ -24,7 +27,7 @@ object ModelManager {
         FileLogger.i(TAG, "ModelManager initialized")
     }
 
-    /** 模型清单完全来自远程 index（xime_index.base_urls 指向的 models/mnn/index.yaml）。
+    /** 合并远程索引与固定版本的 TinyASR 下载条目。
      *  以 StateFlow 内的不可变列表为唯一状态源：读方拿到的是发布时的快照，
      *  与后续刷新互不干扰（历史上共享可变列表曾被遍历方并发 clear/addAll，
      *  连点刷新触发 ConcurrentModificationException 闪退）。 */
@@ -42,12 +45,12 @@ object ModelManager {
         if (remote.isNotEmpty()) {
             FileLogger.i(TAG, "Loaded ${remote.size} models from remote index")
         } else {
-            FileLogger.w(TAG, "Remote index returned empty, no models available")
+            FileLogger.w(TAG, "Remote index returned empty; using built-in models")
         }
-        _modelsFlow.value = remote
+        _modelsFlow.value = TinyAsrModelResources.withBuiltIn(remote)
     }
 
-    fun isUsingRemoteIndex(): Boolean = _modelsFlow.value.isNotEmpty()
+    fun isUsingRemoteIndex(): Boolean = _modelsFlow.value.any { it.id != TinyAsrModelResources.ID }
 
     fun isModelDownloaded(context: Context, id: String): Boolean {
         val model = getModel(id) ?: return false
@@ -55,6 +58,9 @@ object ModelManager {
     }
 
     fun isModelDownloaded(context: Context, model: ModelInfo): Boolean {
+        if (model.id == TinyAsrModelResources.ID) {
+            return TinyAsrModelInstaller.isInstalled(ModelStorage.getModelDir(context, model.id))
+        }
         // 检测前先尝试迁移旧路径模型到统一目录，保证已下载的旧版可用
         ModelStorage.migrateLegacyForModel(context, model.id)
         val dir = getModelStorageDir(context, model) ?: return false
@@ -128,6 +134,11 @@ object ModelManager {
 
     fun deleteModel(context: Context, model: ModelInfo): Boolean {
         val dir = getModelStorageDir(context, model) ?: return false
+        if (model.id == TinyAsrModelResources.ID) {
+            return TinyAsrModelInstaller.delete(dir).also {
+                if (it) MarketVersionStore.removeModelVersion(context, model.id)
+            }
+        }
         if (!dir.exists()) return false
 
         var success = true
@@ -142,7 +153,7 @@ object ModelManager {
             }
         }
         if (success) {
-            com.kingzcheung.xime.settings.MarketVersionStore.removeModelVersion(context, model.id)
+            MarketVersionStore.removeModelVersion(context, model.id)
         }
 
         return success

@@ -89,7 +89,11 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
                 installedVersion = if (downloaded) versions[model.id] else null,
             )
         }
-        _uiState.update { it.copy(models = items) }
+        _uiState.update { state ->
+            val active = state.models.filter { it.downloadState is ModelDownloadState.Downloading }
+                .associateBy { it.model.id }
+            state.copy(models = items.map { active[it.model.id] ?: it })
+        }
     }
 
     private suspend fun refreshFromRemote() {
@@ -134,11 +138,11 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun downloadModel(modelId: String, version: ModelVersion? = null) {
-        val index = _uiState.value.models.indexOfFirst { it.model.id == modelId }
-        if (index < 0) return
+        val item = _uiState.value.models.firstOrNull { it.model.id == modelId } ?: return
+        if (item.downloadState is ModelDownloadState.Downloading) return
 
         viewModelScope.launch {
-            updateModelState(index) {
+            updateModelState(modelId) {
                 it.copy(downloadState = ModelDownloadState.Downloading(0f, 0, -1))
             }
 
@@ -147,21 +151,22 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
                 ?: _uiState.value.selectedVersions[modelId]?.let { versionStr ->
                     ModelManager.getModel(modelId)?.versions?.firstOrNull { it.version == versionStr }
                 }
-            ModelManager.downloadModel(context, _uiState.value.models[index].model, { state ->
+            ModelManager.downloadModel(context, item.model, { state ->
                 when (state) {
                     is ModelDownloadState.Downloading -> {
-                        updateModelState(index) { it.copy(downloadState = state) }
+                        updateModelState(modelId) { it.copy(downloadState = state) }
                     }
                     is ModelDownloadState.Error -> {
                         downloadError = state.message
-                        updateModelState(index) { it.copy(downloadState = state) }
+                        updateModelState(modelId) { it.copy(downloadState = state) }
                     }
                     else -> {}
                 }
             }, selectedVersion)
 
             if (downloadError != null) {
-                updateModelState(index) { it.copy(downloadState = ModelDownloadState.Idle) }
+                _uiState.update { it.copy(toastMessage = downloadError) }
+                updateModelState(modelId) { it.copy(downloadState = ModelDownloadState.Idle) }
             } else {
                 val downloaded = withContext(Dispatchers.IO) {
                     ModelManager.isModelDownloaded(context, modelId)
@@ -173,14 +178,14 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
                 } else 0L
                 // 记录本地下载版本（用于更新检测）；下载成功但版本未知时留空
                 val actualVersion = if (downloaded) {
-                    (selectedVersion?.version ?: _uiState.value.models[index].model.resolvedVersion()?.version)
+                    (selectedVersion?.version ?: item.model.resolvedVersion()?.version)
                         ?.also {
                             withContext(Dispatchers.IO) {
                                 MarketVersionStore.setModelVersion(context, modelId, it)
                             }
                         }
                 } else null
-                updateModelState(index) {
+                updateModelState(modelId) {
                     it.copy(
                         isDownloaded = downloaded,
                         diskSize = size,
@@ -206,15 +211,14 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
                 withContext(Dispatchers.IO) {
                     MarketVersionStore.removeModelVersion(context, modelId)
                 }
-                val index = _uiState.value.models.indexOfFirst { it.model.id == modelId }
-                if (index >= 0) {
-                    updateModelState(index) {
-                        it.copy(isDownloaded = false, diskSize = 0, installedVersion = null)
-                    }
+                updateModelState(modelId) {
+                    it.copy(isDownloaded = false, diskSize = 0, installedVersion = null)
                 }
                 _uiState.update { s -> s.copy(toastMessage = tr(R.string.s_moxingyishanchu)) }
                 // 删除后该项不再计入可更新，立即重算角标
                 MarketUpdateChecker.refreshNow(context)
+            } else {
+                _uiState.update { it.copy(toastMessage = tr(R.string.s_shanchushibai)) }
             }
         }
     }
@@ -223,8 +227,10 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
         _uiState.update { it.copy(toastMessage = null) }
     }
 
-    private fun updateModelState(index: Int, transform: (ModelItemState) -> ModelItemState) {
+    private fun updateModelState(modelId: String, transform: (ModelItemState) -> ModelItemState) {
         _uiState.update { state ->
+            val index = state.models.indexOfFirst { it.model.id == modelId }
+            if (index < 0) return@update state
             val updated = state.models.toMutableList()
             updated[index] = transform(updated[index])
             state.copy(models = updated)

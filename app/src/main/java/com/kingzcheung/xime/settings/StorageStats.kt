@@ -10,6 +10,7 @@ import com.kingzcheung.xime.clipboard.ClipboardImageStore
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.model.ModelManager
 import com.kingzcheung.xime.util.FileLogger
+import top.jkkoi.xime.model.TinyAsrModelInstaller
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -215,11 +216,15 @@ object StorageStats {
     private fun clearModels(context: Context): Boolean {
         var ok = true
         for (model in ModelManager.getAllModels()) {
+            if (!TinyAsrModelInstaller.ownsDirectory(model.id) &&
+                ModelManager.getModelStorageDir(context, model)?.exists() != true
+            ) continue
             if (!ModelManager.deleteModel(context, model)) ok = false
         }
         // 未知来源的残余模型目录（如旧版本残留）一并移除
         modelsDir(context).listFiles()?.forEach { dir ->
-            if (!dir.deleteRecursively()) ok = false
+            // 不绕过 TinyASR 安装锁或删除正在识别的模型。
+            if (!TinyAsrModelInstaller.ownsDirectory(dir.name) && !dir.deleteRecursively()) ok = false
         }
         return ok
     }

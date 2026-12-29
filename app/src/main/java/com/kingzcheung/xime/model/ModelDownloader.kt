@@ -6,6 +6,7 @@ import com.kingzcheung.xime.i18n.tr
 
 import android.content.Context
 import com.kingzcheung.xime.util.FileLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -13,6 +14,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import top.jkkoi.xime.model.TinyAsrModelInstaller
+import top.jkkoi.xime.model.TinyAsrModelResources
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -48,16 +51,20 @@ object ModelDownloader {
         }
 
         val storageDir = getStorageDir(context, modelInfo)
-        storageDir.mkdirs()
+        if (modelInfo.id != TinyAsrModelResources.ID) storageDir.mkdirs()
 
         try {
-            if (target.archiveUrl != null) {
+            if (modelInfo.id == TinyAsrModelResources.ID) {
+                TinyAsrModelInstaller.install(client, storageDir, onProgress)
+            } else if (target.archiveUrl != null) {
                 downloadAndExtractArchive(context, target.archiveUrl, storageDir, onProgress)
             } else {
                 downloadFiles(target.files, storageDir, onProgress)
             }
             FileLogger.i(TAG, "Download complete: ${modelInfo.id}")
             onProgress(ModelDownloadState.Complete)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FileLogger.e(TAG, "Download failed: ${modelInfo.id}: ${e.message}", e)
             onProgress(ModelDownloadState.Error(tr(R.string.s_xiazaishibai, e.message)))
@@ -230,6 +237,7 @@ object ModelDownloader {
 
     suspend fun getDownloadSize(modelInfo: ModelInfo, version: ModelVersion? = null): Long {
         val target = version ?: modelInfo.resolvedVersion()
+        if (modelInfo.id == TinyAsrModelResources.ID) return TinyAsrModelResources.files.sumOf { it.compressedSize }
         val url = target?.archiveUrl ?: target?.files?.firstOrNull()?.downloadUrl ?: return -1
         return try {
             val request = Request.Builder().head().url(url).build()
