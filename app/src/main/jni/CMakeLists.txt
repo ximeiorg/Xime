@@ -245,3 +245,5 @@ target_link_libraries(asr_jni
     log
 )
 target_link_options(asr_jni PRIVATE "-Wl,-z,max-page-size=16384")
+
+include(cmake/TinyAsr.cmake)

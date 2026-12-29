@@ -438,6 +438,9 @@ val syncT9Plugin by tasks.registering {
 tasks.configureEach {
     if (name.startsWith("buildCMake")) {
         dependsOn(syncT9Plugin)
+        inputs.files(rootProject.fileTree("third_party/tinyasr") {
+            include("Cargo.toml", "src/**/*.rs", "include/**/*.h")
+        }).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir("src/main/jni/librime/src")
             .withPathSensitivity(PathSensitivity.RELATIVE)
             .optional(true)

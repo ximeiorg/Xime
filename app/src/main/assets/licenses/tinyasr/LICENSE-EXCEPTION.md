@@ -1,0 +1,3 @@
+# Additional permission under GNU GPL version 3 section 7
+
+If you convey tinyasr (including its model files), or a covered work based on it, through an app store or similar digital distribution platform, the tinyasr copyright holders grant you additional permission to do so even if the platform's terms or technical measures conflict with the GPL. This applies only if you comply with the GPL in all other respects, including providing the Corresponding Source and license text to recipients, and impose no further restrictions beyond those the platform requires.
