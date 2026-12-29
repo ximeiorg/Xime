@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import android.widget.Toast
 import com.kingzcheung.xime.R
 
 import com.kingzcheung.xime.i18n.tr
@@ -25,7 +26,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.model.ModelManager
-import com.kingzcheung.xime.speech.AsrBackendFactory
+import com.kingzcheung.xime.speech.AsrSupport
 import com.kingzcheung.xime.speech.AsrModelManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,7 +51,7 @@ import kotlinx.coroutines.withContext
 /**
  * 集成在语音转文本设置页内的离线模型状态卡片。
  * 模型由"模型中心"下载（filesDir/models/<id>/），本卡片展示已安装模型的
- * 状态，并提供已安装模型间的切换（切换即写偏好并卸载常驻引擎，下次语音生效）。
+ * 状态，并提供已安装模型间的切换（试加载成功后生效）。
  * 生效模型只从已安装模型里选；未下载任何模型时不默认指定模型，整卡可点跳转
  * 扩展商店的模型页（[onNavigateToDownload]）。
  */
@@ -62,23 +67,33 @@ internal fun OfflineModelCard(
 
     // 模型清单来自「模型中心」远程索引；进入本页时确保索引已加载，
     // 并订阅 StateFlow，索引返回后自动重组刷新可选项
-    val indexedModels by ModelManager.modelsFlow.collectAsState()
+    val indexedModels by ModelManager.modelsFlow.collectAsStateWithLifecycle()
+    var refresh by remember { mutableIntStateOf(0) }
+    var switching by remember { mutableStateOf(false) }
+    var installedModels by remember { mutableStateOf(emptyList<AsrModelManager.AsrModelInfo>()) }
+    var model by remember { mutableStateOf<AsrModelManager.AsrModelInfo?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             ModelManager.loadFromRemote(context)
         }
     }
 
-    // 生效模型：用户所选（已安装）优先，否则回退到首个已安装模型；未下载任何模型时为 null
-    val models = remember(indexedModels) { modelManager.getAsrModels() }
-    val installedModels = models.filter { modelManager.isModelInstalled(it.id) }
-    val model = modelManager.getSelectedModelInfo()
+    LaunchedEffect(indexedModels, refresh) {
+        val snapshot = withContext(Dispatchers.IO) {
+            val installed = modelManager.getAsrModels().filter { modelManager.isModelInstalled(it.id) }
+            installed to modelManager.getSelectedModelInfo()
+        }
+        installedModels = snapshot.first
+        model = snapshot.second
+    }
     val downloaded = model != null
 
     // 有多个已安装模型时才需要切换入口
     val switchable = installedModels.size > 1
 
     Card(
+        enabled = !switching,
         onClick = {
             // 无已安装模型：点击跳扩展商店下载；否则打开已安装模型选择（与"在线服务"一致的交互）
             if (installedModels.isEmpty()) onNavigateToDownload() else showModelPicker = true
@@ -186,16 +201,18 @@ internal fun OfflineModelCard(
             }
 
             Text(
-                text = if (model != null)
-                    tr(R.string.s_shiyong_lixianshibie_wuwangluo_58a45, model.name)
-                else
-                    tr(R.string.s_shangweianzhuangmoxing_dianjiq_fd6b5),
+                text = model?.let { tr(R.string.s_shiyong_lixianshibie_wuwangluo_58a45, it.name) }
+                    ?: tr(R.string.s_shangweianzhuangmoxing_dianjiq_fd6b5),
                 style = MaterialTheme.typography.bodyMedium,
                 color = settingsSecondaryColor()
             )
 
-            // 已安装模型切换：与"在线服务"一致的单选弹窗交互。
-            // 切换后卸载常驻引擎，下一次语音会话即按新模型加载。
+            if (downloaded) {
+                TextButton(onClick = onNavigateToDownload, enabled = !switching) {
+                    Text(tr(R.string.s_moxingguanli))
+                }
+            }
+
             if (showModelPicker) {
                 SettingsSingleChoiceDialog(
                     title = tr(R.string.s_xuanzelixianyuyinmoxing),
@@ -211,9 +228,17 @@ internal fun OfflineModelCard(
                     onSelect = { id ->
                         showModelPicker = false
                         if (id != model?.id) {
-                            modelManager.setModel(id)
-                            scope.launch(Dispatchers.IO) {
-                                AsrBackendFactory.releaseModel()
+                            switching = true
+                            scope.launch {
+                                try {
+                                    val ok = withContext(Dispatchers.IO) { AsrSupport.select(context, id) }
+                                    if (!ok) {
+                                        Toast.makeText(context, tr(R.string.asr_switch_failed), Toast.LENGTH_LONG).show()
+                                    }
+                                } finally {
+                                    switching = false
+                                    refresh++
+                                }
                             }
                         }
                     },

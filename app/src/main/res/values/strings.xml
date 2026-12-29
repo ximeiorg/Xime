@@ -1282,4 +1282,5 @@
 
     <string name="s_weiqidong">未启动</string>
     <string name="s_weilianjiedaoshebei">未连接到设备</string>
+    <string name="asr_switch_failed">无法切换模型。请先结束录音，并检查模型文件是否完整。</string>
 </resources>

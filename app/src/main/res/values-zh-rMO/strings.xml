@@ -5,4 +5,5 @@
     <string name="subtype_label_pinyin">拼音</string>
     <string name="keyboard_name">曦碼輸入法</string>
     <string name="ime_service_label">曦碼輸入法</string>
+    <string name="asr_switch_failed">無法切換模型。請先結束錄音，並檢查模型檔案是否完整。</string>
 </resources>
