@@ -203,6 +203,7 @@ class VoiceRecognitionHandlerFinishTest {
     fun `会话被丢弃后收尾不提交文本且超时兜底失效`() {
         onPartial.invoke("你好")
         handler.abandonSession()
+        verify(mockManager).cancelRecognition()
         handler.finishRecognition()
 
         verify(mockManager).stopRecognition()
@@ -465,5 +466,39 @@ class VoiceRecognitionHandlerFinishTest {
 
         // 行为与修复前一致：整段写入
         verify(mockInputConnection).setComposingText(eq("一个人，两个人"), eq(1))
+    }
+
+    @Test
+    fun `本地手势取消只撤回仍能核对的预览且不提交迟到结果`() {
+        whenever(mockInputConnection.getTextBeforeCursor(2, 0)).thenReturn("你好")
+        onPartial.invoke("你好")
+        assertTrue(handler.cancelLocalGesture())
+        verify(mockManager).cancelRecognition()
+        verify(mockInputConnection).setComposingText(eq(""), eq(1))
+        onResult.invoke("你好世界")
+        runTimeouts()
+        verify(mockInputConnection, never()).commitText(any(), anyInt())
+        verify(mockInputConnection, never()).deleteSurroundingText(anyInt(), anyInt())
+    }
+
+    @Test
+    fun `本地手势取消不清除用户已经改写的文字`() {
+        whenever(mockInputConnection.getTextBeforeCursor(2, 0)).thenReturn("你好", "改写")
+        onPartial.invoke("你好")
+        assertTrue(handler.cancelLocalGesture())
+        verify(mockInputConnection, never()).setComposingText(eq(""), eq(1))
+        verify(mockInputConnection, never()).deleteSurroundingText(anyInt(), anyInt())
+    }
+
+    @Test
+    fun `二次解码撤回草稿时不应超时提交旧内容`() {
+        whenever(mockInputConnection.getTextBeforeCursor(2, 0)).thenReturn("你好")
+        onPartial.invoke("你好")
+        handler.finishRecognition()
+        onResult.invoke("")
+        runTimeouts()
+        verify(mockInputConnection).setComposingText(eq(""), eq(1))
+        verify(mockInputConnection, never()).commitText(any(), anyInt())
+        assertEquals(1, voiceCompleteCount)
     }
 }

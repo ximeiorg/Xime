@@ -97,11 +97,7 @@ class VoiceRecognitionHandler(
         onStateChanged(getState().copy(voicePluginName = providerName))
         FileLogger.i(TAG, "STT provider: $providerName")
 
-        // 若"使用本地模型"开关已开启，启动时即加载模型并常驻，
-        // 保证语音时绝不现场加载模型（避免丢开头音频）。
-        // 注意：keep-alive 预热也走这里（AsrSupport.warmup 注册常驻后端），
-        // 不要再走 manager.preload——那会经 AsrSupport.create 造一个临时后端，
-        // 与本 warmup 并发时双重绑定 :asr、双重加载模型（日志曾见两次 initialize）
+        // 在后台预热共享的 :asr 连接和模型，常驻与否由服务端按用户设置决定。
         if (SettingsPreferences.isSttUseLocal(context) &&
             AsrBackendFactory.getLocalName(context) != null
         ) {
@@ -144,6 +140,8 @@ class VoiceRecognitionHandler(
         finishing = false
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         suppressDuplicateFinal = false
+        sessionAbandoned = false
+        lastPartialText = ""
         // 新会话：清掉上一会话与输入框的记账（写入文本/已消费前缀/核对标记）
         resetInputBoxBookkeeping()
 
@@ -195,6 +193,7 @@ class VoiceRecognitionHandler(
     // 本会话实际写入输入框的文本（无外部消费时等于 lastPartialText）。最终结果的增量对齐、
     // "删除已上屏部分"的长度都按它算，保证删除量对得上输入框里真实存在的内容。
     private var lastWrittenText = ""
+    private var previewConnection: InputConnection? = null
     // 已被外部消费的引擎累计文本前缀（应用在输入法不知情时取走了上屏内容，如微信发送后清空输入框）
     private var consumedEnginePrefix = ""
     // 是否核对成功过"写入的文本确实回显在输入框里"。应用不回传文本时不得误判为"被清空"，否则丢字。
@@ -215,9 +214,34 @@ class VoiceRecognitionHandler(
 
     private val finishTimeoutRunnable = Runnable { onFinishTimeout() }
 
+    /** 系统截走长按手势时仅撤回当前输入框内仍能核对的预览，不执行发送或撤销。 */
+    fun cancelLocalGesture(): Boolean {
+        if (!SettingsPreferences.isSttUseLocal(context)) return false
+        cancelPreStart()
+        clearPreview()
+        abandonSession()
+        onVoiceComplete()
+        return true
+    }
+
+    private fun clearPreview() {
+        val ic = getInputConnection()
+        if (lastWrittenText.isNotEmpty() && ic != null && ic === previewConnection) {
+            val matches = runCatching {
+                ic.getTextBeforeCursor(lastWrittenText.length, 0)?.toString() == lastWrittenText &&
+                    ic.getSelectedText(0).isNullOrEmpty()
+            }.getOrDefault(false)
+            if (matches) ic.setComposingText("", 1)
+        }
+        lastWrittenText = ""
+        previewConnection = null
+        onStateChanged(getState().copy(voiceRecognizedText = ""))
+    }
+
     /** 输入法隐藏/切换输入框时调用：丢弃当前会话的未识别文本，忽略迟到的最终结果 */
     fun abandonSession() {
         sessionAbandoned = true
+        if (::speechRecognitionManager.isInitialized) speechRecognitionManager.cancelRecognition()
         finishing = false
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         lastPartialText = ""
@@ -334,6 +358,7 @@ class VoiceRecognitionHandler(
         }
 
         val cleanText = normalizeAsrText(text)
+        if (cleanText.isEmpty() && wasFinishing) clearPreview()
         val ic = getInputConnection()
         if (ic != null && cleanText.isNotEmpty() && !cleanText.startsWith("错误:")) {
             // 收尾期间应用可能已把我们上屏的内容取走（发送/清空输入框）：先对账，再按可见增量提交
@@ -381,6 +406,7 @@ class VoiceRecognitionHandler(
     /** 会话切换/提交结束时清理与输入框的记账。 */
     private fun resetInputBoxBookkeeping() {
         lastWrittenText = ""
+        previewConnection = null
         consumedEnginePrefix = ""
         writtenTextVerified = false
         inputBoxEchoProbed = false
@@ -534,11 +560,16 @@ class VoiceRecognitionHandler(
 
         // 中文去掉字符间空格，英文保留词间空格；已被外部消费的前缀（如已发送内容）不再回写
         val cleanText = visibleEngineText(normalized)
-        if (cleanText.isEmpty()) return
+        if (cleanText.isEmpty()) {
+            // 二次解码可能撤回整段预览，只清理仍由本会话持有的 composing。
+            if (normalized.isEmpty()) clearPreview()
+            return
+        }
         
         if (ic != null) {
             onComposingWritten()
             ic.setComposingText(cleanText, 1)
+            previewConnection = ic
             lastWrittenText = cleanText
             // 首次写入后回读一次，确认该应用确实回显 composing 文本（之后才允许做"被外部消费"判定）
             verifyInputBoxEcho(ic, cleanText)

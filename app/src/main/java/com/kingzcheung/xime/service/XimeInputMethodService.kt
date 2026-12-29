@@ -644,12 +644,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     }
                 }
                 SettingsPreferences.KEY_STT_KEEP_ENGINE_ALIVE -> {
-                    // 开启时立即预热模型常驻待命（走 AsrSupport.warmup 注册常驻后端）；
-                    // 关闭时不主动销毁，:asr 服务端按同步到的设置恢复空闲回收，
-                    // 且下一会话开始时 OfflineAsrBackend 会重新同步设置
-                    if (SettingsPreferences.isSttKeepEngineAlive(this@XimeInputMethodService)) {
-                        Thread { AsrBackendFactory.warmup(this@XimeInputMethodService) }.start()
-                    }
+                    Thread {
+                        if (SettingsPreferences.isSttKeepEngineAlive(this@XimeInputMethodService)) {
+                            AsrBackendFactory.warmup(this@XimeInputMethodService)
+                        } else {
+                            AsrBackendFactory.disableKeepAlive()
+                        }
+                    }.start()
                 }
                 SettingsPreferences.KEY_SMART_PREDICTION_ENABLED -> onPredictionSettingChanged()
                 SettingsPreferences.KEY_CLIPBOARD_SYNC_ENABLED -> updateClipboardSync()
@@ -1596,6 +1597,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             onPerformSearch = { pendingVoiceAction = { textCommit.performSearch() } },
             onStopRecognition = {
                 endVoiceSession()
+            },
+            onCancelVoice = {
+                pendingVoiceAction = null
+                voiceRecognitionHandler.cancelLocalGesture()
             },
             isRecording = { voiceRecordingStarted },
             setRecording = { voiceRecordingStarted = it },
@@ -3126,10 +3131,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         calculatorEngine.clear()
         rimeEngine.clearComposition()
         t9PartialSegments.clear()
-        // 输入法隐藏/结束输入：静默停止语音会话，丢弃未识别文本，避免迟到结果写入新输入框
+        // 极短语音可能已退出面板但仍在解码；切换输入框时也要丢弃迟到结果。
+        voiceRecognitionHandler.abandonSession()
         if (uiState.value.isVoiceMode || voiceRecordingStarted) {
-            voiceRecognitionHandler.abandonSession()
-            voiceRecognitionHandler.stopRecognition()
             voiceRecognitionHandler.cancelPreStart()
             isTrackingVoiceButtons = false
             voiceRecordingStarted = false
