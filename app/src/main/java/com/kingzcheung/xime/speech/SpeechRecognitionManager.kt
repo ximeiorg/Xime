@@ -40,12 +40,14 @@ class SpeechRecognitionManager(private val context: Context) {
         private const val BACKEND_RELEASE_DELAY_MS = 3500L
     }
 
-    private var backend: AsrBackend? = null
+    @Volatile private var backend: AsrBackend? = null
+    @Volatile private var released = false
     private var recordingThread: RecordingThread? = null
+    private var endingLocal: RecordingThread? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // 会话序号：用于区分连续语音会话，防止旧会话的回收线程误释放新会话的后端
-    private var sessionId = 0
+    @Volatile private var sessionId = 0
     // 待执行的延迟释放所对应的会话序号（-1 表示无待释放）
     @Volatile
     private var pendingReleaseSession = -1
@@ -85,74 +87,63 @@ class SpeechRecognitionManager(private val context: Context) {
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun startRecognition() {
-        synchronized(preloadLock) {
-            while (isPreloading) {
-                try {
-                    preloadLock.wait()
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    return
-                }
-            }
-        }
-        
+        if (released) return
         if (recordingThread != null) {
             FileLogger.w(TAG, "Recognition already running, ignoring start request")
             return
         }
 
+        // 新请求立即作废旧会话的回调，不等后台绑定完成。
+        sessionId++
+        val useLocal = SettingsPreferences.isSttUseLocal(context)
+        val cached = backend
+        if (cached != null && (cached is OfflineAsrBackend) != useLocal) {
+            backend = null
+            Thread { cached.release() }.start()
+        }
+        mainHandler.removeCallbacks(pendingBackendRelease)
+        pendingReleaseSession = -1
         FileLogger.i(TAG, "Starting speech recognition")
         setState(RecognitionState.PROCESSING)
 
-        if (backend == null) {
-            // 按需加载：后台线程加载 ASR 模型，完成后在主线程启动录音，避免阻塞键盘 UI
-            FileLogger.i(TAG, "ASR backend not loaded, loading on demand")
-            synchronized(preloadLock) {
-                if (loadingInProgress) {
-                    // 已有加载进行中（如设置开启触发的预加载），等待其完成
-                    loadingCancelled = false
-                    return
-                }
-                loadingInProgress = true
-                loadingCancelled = false
-            }
-            Thread {
-                try {
-                    val ok = preload()
-                    if (!ok || synchronized(preloadLock) { backend } == null) {
-                        mainHandler.post {
-                            errorCallback?.invoke(tr(R.string.s_wufachushihuayuyinyinqing_qing_18041), true)
-                            setState(RecognitionState.ERROR)
-                        }
-                        return@Thread
-                    }
-                    if (loadingCancelled) {
-                        mainHandler.post {
-                            setState(RecognitionState.IDLE)
-                        }
-                        return@Thread
-                    }
-                    mainHandler.post {
-                        if (recordingThread == null && !loadingCancelled) {
-                            startRecording()
-                        }
-                    }
-                } finally {
-                    synchronized(preloadLock) {
-                        loadingInProgress = false
-                        preloadLock.notifyAll()
-                    }
-                }
-            }.start()
+        if (loadingInProgress) {
+            loadingCancelled = false
             return
         }
-
-        startRecording()
+        if (backend != null) {
+            startRecording()
+            return
+        }
+        loadingInProgress = true
+        loadingCancelled = false
+        Thread {
+            val ok = try {
+                preload()
+            } catch (e: Exception) {
+                FileLogger.e(TAG, "ASR initialization failed", e)
+                false
+            }
+            mainHandler.post {
+                loadingInProgress = false
+                if (released) return@post
+                when {
+                    loadingCancelled -> {
+                        if (backend !is OfflineAsrBackend) scheduleBackendRelease(sessionId)
+                        setState(RecognitionState.IDLE)
+                    }
+                    !ok || backend == null -> {
+                        errorCallback?.invoke(tr(R.string.s_wufachushihuayuyinyinqing_qing_18041), true)
+                        setState(RecognitionState.ERROR)
+                    }
+                    (backend is OfflineAsrBackend) != SettingsPreferences.isSttUseLocal(context) -> startRecognition()
+                    recordingThread == null -> startRecording()
+                }
+            }
+        }.start()
     }
 
     private fun startRecording() {
         val currentBackend = synchronized(preloadLock) { backend } ?: return
-        synchronized(preloadLock) { sessionId++ }
 
         // 新会话复用后端：取消上一次会话遗留的延迟释放
         mainHandler.removeCallbacks(pendingBackendRelease)
@@ -166,7 +157,10 @@ class SpeechRecognitionManager(private val context: Context) {
         }
         mainHandler.removeCallbacks(preStartTimeoutRunnable)
 
-        recordingThread = RecordingThread(currentBackend, preStarted)
+        // 本地会话持有独立回调；复用的是连接和模型，而不是旧会话。
+        val previous = if (currentBackend is OfflineAsrBackend) endingLocal else null
+        recordingThread = RecordingThread(currentBackend, preStarted, sessionId, previous)
+        if (currentBackend is OfflineAsrBackend) backend = null
         recordingThread!!.start()
     }
 
@@ -185,62 +179,23 @@ class SpeechRecognitionManager(private val context: Context) {
         mainHandler.postDelayed(pendingBackendRelease, BACKEND_RELEASE_DELAY_MS)
     }
 
-    fun stopRecognition() {
-        Log.d(TAG, "Stopping recognition")
-        val thread = recordingThread
-        if (thread == null) {
-            // 模型仍在后台加载中：标记取消，加载完成后不再启动录音
-            if (loadingInProgress) {
-                loadingCancelled = true
-                mainHandler.post {
-                    setState(RecognitionState.IDLE)
-                }
-            }
-            return
-        }
-        recordingThread = null
-        thread.stopRequested = true
-        val session = synchronized(preloadLock) { sessionId }
-        // 不能 interrupt：录音线程可能正阻塞在 backend.stop() 同步等待最终结果
-        // （本地 stopAsr 的 runBlocking），中断会吞掉最终文本；forceStopAudio 释放
-        // AudioRecord 使 read() 返回错误、循环自然退出后执行 stop()
-        thread.forceStopAudio()
-        Thread {
-            try {
-                // join 超时兜底：录音线程若卡在 Lua 调用中（最坏 CALL_TIMEOUT_MS=180s），
-                // 不能让后端释放无限期阻塞（否则 WebSocket 与麦克风一直占着）
-                thread.join(JOIN_TIMEOUT_MS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-            if (thread.isAlive) {
-                // 卡死兜底：标记中断，尽快从可中断调用中退出
-                thread.interrupt()
-            }
-            scheduleBackendRelease(session)
-            mainHandler.post {
-                setState(RecognitionState.IDLE)
-            }
-        }.start()
-    }
+    fun stopRecognition() = endRecognition(cancel = false)
 
-    fun cancelRecognition() {
-        Log.d(TAG, "Canceling recognition")
+    fun cancelRecognition() = endRecognition(cancel = true)
+
+    private fun endRecognition(cancel: Boolean) {
         val thread = recordingThread
         if (thread == null) {
-            // 模型仍在后台加载中：标记取消，加载完成后不再启动录音
-            if (loadingInProgress) {
-                loadingCancelled = true
-                mainHandler.post {
-                    setState(RecognitionState.IDLE)
-                }
-            }
+            if (cancel) endingLocal?.cancelled = true
+            if (loadingInProgress) loadingCancelled = true
             return
         }
         recordingThread = null
+        if (thread.local) endingLocal = thread
+        thread.cancelled = cancel
         thread.stopRequested = true
-        val session = synchronized(preloadLock) { sessionId }
-        // 同 stopRecognition：不打断 backend.stop()，避免破坏引擎收尾状态
+        val session = sessionId
+        // 不 interrupt 正在等待 final 的线程；先令 AudioRecord.read 返回。
         thread.forceStopAudio()
         Thread {
             try {
@@ -248,12 +203,13 @@ class SpeechRecognitionManager(private val context: Context) {
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
-            if (thread.isAlive) {
-                thread.interrupt()
-            }
-            scheduleBackendRelease(session)
+            if (thread.isAlive) thread.interrupt()
             mainHandler.post {
-                setState(RecognitionState.IDLE)
+                if (endingLocal === thread && !thread.isAlive) endingLocal = null
+                if (!released && sessionId == session && !loadingInProgress) {
+                    if (!thread.local) scheduleBackendRelease(session)
+                    setState(RecognitionState.IDLE)
+                }
             }
         }.start()
     }
@@ -306,6 +262,7 @@ class SpeechRecognitionManager(private val context: Context) {
 
     fun release() {
         Log.d(TAG, "Releasing speech recognition")
+        released = true
         cancelPreStart()
         mainHandler.removeCallbacks(pendingBackendRelease)
         pendingReleaseSession = -1
@@ -323,53 +280,42 @@ class SpeechRecognitionManager(private val context: Context) {
         }
     }
 
-    private var isPreloading = false
-    private val preloadLock = Object()
+    private val preloadLock = Any()
 
-    fun preload(): Boolean {
-        synchronized(preloadLock) {
-            if (backend != null) return true
-            isPreloading = true
+    private val loadMutex = Any()
+
+    fun preload(): Boolean = synchronized(loadMutex) {
+        if (released) return false
+        if (synchronized(preloadLock) { backend != null }) return true
+        val newBackend = createBackend() ?: return false
+        if (newBackend !is OfflineAsrBackend) {
+            newBackend.setCallbacks(
+                onResult = { text -> handleResult(text) },
+                onPartialResult = { text -> handlePartialResult(text) },
+                onStateChange = { state -> setState(state) },
+                onError = { error -> handleError(error) }
+            )
         }
-        
-        val newBackend = createBackend()
-        if (newBackend == null) {
+        var retained = false
+        try {
+            if (!newBackend.initialize()) return false
             synchronized(preloadLock) {
-                isPreloading = false
-                preloadLock.notifyAll()
+                if (!released) {
+                    backend = newBackend
+                    retained = true
+                }
             }
-            return false
+            retained
+        } finally {
+            if (!retained) newBackend.release()
         }
-
-        newBackend.setCallbacks(
-            onResult = { text -> handleResult(text) },
-            onPartialResult = { text -> handlePartialResult(text) },
-            onStateChange = { state -> setState(state) },
-            onError = { error -> handleError(error) }
-        )
-
-        if (!newBackend.initialize()) {
-            synchronized(preloadLock) {
-                isPreloading = false
-                preloadLock.notifyAll()
-            }
-            return false
-        }
-
-        synchronized(preloadLock) {
-            backend = newBackend
-            isPreloading = false
-            preloadLock.notifyAll()
-        }
-
-        return true
     }
 
     private fun createBackend(): AsrBackend? {
         // 用户开启"本地识别"时才使用离线后端，否则走在线插件
         val useLocal = SettingsPreferences.isSttUseLocal(context)
         return if (useLocal) {
-            AsrBackendFactory.create(context) ?: createOnlineAsrBackend()
+            AsrBackendFactory.create(context)
         } else {
             createOnlineAsrBackend()
         }
@@ -418,10 +364,20 @@ class SpeechRecognitionManager(private val context: Context) {
 
     private inner class RecordingThread(
         private val currentBackend: AsrBackend,
-        private val preStarted: AudioRecord? = null
+        private val preStarted: AudioRecord?,
+        private val session: Int,
+        private var previous: RecordingThread?,
     ) : Thread("AsrRecording") {
 
+        val local = currentBackend is OfflineAsrBackend
+        @Volatile var cancelled = false
         private val spectrumAnalyzer = SpectrumAnalyzer()
+
+        private fun deliver(block: () -> Unit) {
+            mainHandler.post {
+                if (!released && session == sessionId && !cancelled) block()
+            }
+        }
 
         /**
          * 停止请求标志：不能只依赖线程中断标志停止循环。
@@ -440,7 +396,7 @@ class SpeechRecognitionManager(private val context: Context) {
 
         override fun run() {
             val audioRecord = preStarted ?: (createAudioRecord() ?: run {
-                mainHandler.post {
+                deliver {
                     errorCallback?.invoke(tr(R.string.s_wufaqidongluyin), false)
                     setState(RecognitionState.ERROR)
                 }
@@ -448,21 +404,46 @@ class SpeechRecognitionManager(private val context: Context) {
             })
             this.audioRecord = audioRecord
 
-            if (!currentBackend.start()) {
-                audioRecord.stop()
-                audioRecord.release()
-                mainHandler.post {
-                    errorCallback?.invoke(tr(R.string.s_qidongyinqingshibai), false)
-                    setState(RecognitionState.ERROR)
+            if (local) {
+                currentBackend.setCallbacks(
+                    onResult = { text -> deliver { resultCallback?.invoke(text) } },
+                    onPartialResult = { text ->
+                        deliver { if (!stopRequested) partialResultCallback?.invoke(text) }
+                    },
+                    onStateChange = { state -> deliver { setState(state) } },
+                    onError = { error -> deliver { errorCallback?.invoke(error, true) } },
+                )
+            }
+            try {
+                previous?.join(JOIN_TIMEOUT_MS)
+                previous = null
+                if (cancelled || (local && stopRequested)) {
+                    forceStopAudio()
+                    return
                 }
+                if (!currentBackend.start()) {
+                    forceStopAudio()
+                    val message = if (local && !currentBackend.isAvailable()) {
+                        tr(R.string.s_lixianyuyinmoxingweixiazai_qin_5346e)
+                    } else tr(R.string.s_qidongyinqingshibai)
+                    deliver {
+                        errorCallback?.invoke(message, local)
+                        setState(RecognitionState.ERROR)
+                    }
+                    return
+                }
+                if (stopRequested) {
+                    if (cancelled && local) currentBackend.cancel() else currentBackend.stop()
+                    forceStopAudio()
+                    return
+                }
+                if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) audioRecord.startRecording()
+                deliver { setState(RecognitionState.LISTENING) }
+            } catch (e: Exception) {
+                forceStopAudio()
+                if (local) currentBackend.cancel()
+                if (!stopRequested) deliver { errorCallback?.invoke(tr(R.string.s_wufaqidongluyin), true) }
                 return
-            }
-
-            if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                audioRecord.startRecording()
-            }
-            mainHandler.post {
-                setState(RecognitionState.LISTENING)
             }
 
             val buffer = ShortArray((SAMPLE_RATE * BUFFER_SIZE_SECONDS).toInt())
@@ -488,7 +469,7 @@ class SpeechRecognitionManager(private val context: Context) {
                         // 归一化振幅（0~1）与频段频谱，驱动频谱可视化
                         val normalized = (peak / 32768f).coerceIn(0f, 1f)
                         val spectrum = spectrumAnalyzer.analyze(buffer, nread)
-                        mainHandler.post {
+                        deliver {
                             amplitudeCallback?.invoke(normalized)
                             spectrumCallback?.invoke(spectrum)
                         }
@@ -513,17 +494,24 @@ class SpeechRecognitionManager(private val context: Context) {
                             currentBackend.processAudioChunk(chunk)
                         }
                     } else if (nread < 0) {
+                        check(!local || stopRequested) { "AudioRecord.read failed: $nread" }
                         break
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (local && !stopRequested) {
+                    FileLogger.e(TAG, "Local ASR interrupted", e)
+                    currentBackend.cancel()
+                    deliver { errorCallback?.invoke(tr(R.string.s_shibiechucuo), true) }
+                    return
+                }
             } finally {
                 // forceStopAudio 可能已从外部 stop/release，这里需容错（重复释放不抛异常中断后续流程）
                 try { audioRecord.stop() } catch (_: Exception) { }
                 try { audioRecord.release() } catch (_: Exception) { }
             }
 
-            currentBackend.stop()
+            if (local && cancelled) currentBackend.cancel() else currentBackend.stop()
             Log.d(TAG, "Recognition thread ended")
         }
 

@@ -5,157 +5,120 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import com.kingzcheung.xime.speech.OfflineAsrBackend
 import com.kingzcheung.xime.util.FileLogger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 离线语音识别服务客户端，绑定 [AsrInferenceService]（:asr 独立进程）。
- */
-class AsrInferenceClient(private val context: Context) {
+/** 只在后台线程发起绑定和同步 IPC；系统连接回调由主线程投递。 */
+internal class AsrInferenceClient(private val context: Context) {
+    @Volatile private var service: IInferenceAsrService? = null
+    @Volatile private var connection: ServiceConnection? = null
+    @Volatile private var callback: IInferenceAsrCallback? = null
 
-    companion object {
-        private const val TAG = "AsrInferenceClient"
-    }
+    // 活动会话不能跟随系统自动重连到一个尚未加载模型的新进程。
+    private var sessionService: IInferenceAsrService? = null
 
-    interface AsrCallback {
-        fun onPartialResult(text: String)
-        fun onFinalResult(text: String)
-        fun onError(message: String)
-    }
+    fun ensureBound(): Boolean {
+        if (service != null) return true
+        unbind()
+        val ready = CountDownLatch(1)
+        val binding = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                if (connection === this) service = IInferenceAsrService.Stub.asInterface(binder)
+                ready.countDown()
+            }
 
-    private var service: IInferenceAsrService? = null
-    private var bound = false
-
-    /** 连接等待锁：一次性 CountDownLatch，countDown 后即失效——
-     *  重绑前必须在 [ensureBound] 中重建，否则断线重连后会立即假醒。 */
-    @Volatile
-    private var connectLatch = CountDownLatch(1)
-
-    private val asrCallbackStub = object : IInferenceAsrCallback.Stub() {
-        private var callback: AsrCallback? = null
-
-        fun attach(cb: AsrCallback) { callback = cb }
-        fun detach() { callback = null }
-
-        override fun onPartialResult(text: String) {
-            callback?.onPartialResult(text)
-        }
-
-        override fun onFinalResult(text: String) {
-            callback?.onFinalResult(text)
-        }
-
-        override fun onError(message: String) {
-            callback?.onError(message)
-        }
-    }
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            service = IInferenceAsrService.Stub.asInterface(binder)
-            bound = true
-            connectLatch.countDown()
-            FileLogger.i(TAG, "Connected to AsrInferenceService")
-        }
-
-        override fun onServiceDisconnected(name: ComponentName) {
-            service = null
-            bound = false
-            FileLogger.w(TAG, "AsrInferenceService disconnected (crash?)")
-        }
-
-        override fun onBindingDied(name: ComponentName) {
-            service = null
-            bound = false
-            connectLatch.countDown()
-            FileLogger.e(TAG, "AsrInferenceService binding died")
-        }
-    }
-
-    suspend fun ensureBound(): Boolean {
-        if (bound && service != null) return true
-
-        // bindService 必须在主线程调用；等待结果放到 IO 线程避免阻塞 UI
-        val boundOk = withContext(Dispatchers.Main) {
-            synchronized(this@AsrInferenceClient) {
-                if (bound && service != null) {
-                    true
-                } else {
-                    // 服务进程可能崩溃/被回收后重启：latch 是一次性的，重绑前必须重建，
-                    // 否则旧 latch 已 countDown 会让 await 立即假醒（实际未连接），
-                    // 重绑后的第一次 startAsr 必然失败（同 InferenceClient 的修复）
-                    connectLatch = CountDownLatch(1)
-                    val intent = Intent(context, AsrInferenceService::class.java)
-                    context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            override fun onServiceDisconnected(name: ComponentName) {
+                if (connection === this) {
+                    service = null
+                    callback = null
                 }
+                ready.countDown()
+            }
+
+            override fun onBindingDied(name: ComponentName) = onServiceDisconnected(name)
+            override fun onNullBinding(name: ComponentName) = onServiceDisconnected(name)
+        }
+        connection = binding
+        val intent = Intent(context, AsrInferenceService::class.java)
+        var ok = false
+        try {
+            ok = context.bindService(intent, binding, Context.BIND_AUTO_CREATE) &&
+                ready.await(5, TimeUnit.SECONDS) && service != null
+            return ok
+        } finally {
+            if (!ok) unbind()
+        }
+    }
+
+    private fun unbind() {
+        sessionService = null
+        val old = connection
+        connection = null
+        callback = null
+        service = null
+        if (old != null) {
+            try {
+                context.unbindService(old)
+            } catch (_: IllegalArgumentException) {
+                // 绑定尚未完成或已经失效。
             }
         }
-        if (!boundOk) return false
-        return withContext(Dispatchers.IO) {
-            connectLatch.await(5, TimeUnit.SECONDS)
-            bound && service != null
+    }
+
+    private fun activeSession(): IInferenceAsrService {
+        val target = checkNotNull(sessionService) { "ASR session not started" }
+        check(target === service) { "ASR service disconnected" }
+        return target
+    }
+
+    fun startAsr(modelDir: String, keepAlive: Boolean, backend: OfflineAsrBackend?): Boolean {
+        if (!ensureBound()) return false
+        val target = checkNotNull(service)
+        target.setKeepModelAlive(keepAlive)
+        // 每次会话使用独立 Binder，迟到的 oneway 消息不能进入下一次会话。
+        val cb = object : IInferenceAsrCallback.Stub() {
+            override fun onPartialResult(text: String) {
+                if (callback === this) backend?.partial(text)
+            }
+            override fun onFinalResult(text: String) {
+                if (callback === this) backend?.finalResult(text)
+            }
+            override fun onError(message: String) {
+                if (callback === this) backend?.error(message)
+            }
         }
+        if (!target.startAsr(modelDir, cb)) return false
+        sessionService = target
+        callback = cb
+        return true
     }
 
-    fun unbind() {
+    fun pushAsrAudio(audioData: ByteArray) = activeSession().pushAsrAudio(audioData)
+
+    private fun endSession(): IInferenceAsrService = try {
+        activeSession()
+    } finally {
+        callback = null
+        sessionService = null
+    }
+
+    fun stopAsr(): String = endSession().stopAsr()
+
+    fun cancelAsr() = endSession().cancelAsr()
+
+    fun setKeepAlive(enabled: Boolean) {
+        service?.setKeepModelAlive(enabled)
+    }
+
+    fun releaseAsr() {
         try {
-            context.unbindService(connection)
-        } catch (_: Exception) {}
-        bound = false
-        service = null
-    }
-
-    private fun requireService(): IInferenceAsrService {
-        return service ?: throw IllegalStateException("AsrInferenceService not bound")
-    }
-
-    suspend fun startAsr(modelDir: String, callback: AsrCallback): Boolean = withContext(Dispatchers.IO) {
-        try {
-            asrCallbackStub.attach(callback)
-            requireService().startAsr(modelDir, asrCallbackStub)
+            service?.releaseAsr()
         } catch (e: Exception) {
-            FileLogger.e(TAG, "startAsr failed", e)
-            asrCallbackStub.detach()
-            false
-        }
-    }
-
-    fun pushAsrAudio(audioData: ByteArray) {
-        try {
-            requireService().pushAsrAudio(audioData)
-        } catch (_: Exception) {}
-    }
-
-    suspend fun stopAsr(): String = withContext(Dispatchers.IO) {
-        try {
-            requireService().stopAsr()
-        } catch (_: Exception) {
-            ""
+            FileLogger.w("AsrInferenceClient", "release: ${e.message}")
         } finally {
-            asrCallbackStub.detach()
+            unbind()
         }
-    }
-
-    fun cancelAsr() {
-        try {
-            requireService().cancelAsr()
-        } catch (_: Exception) {}
-        asrCallbackStub.detach()
-    }
-
-    suspend fun releaseAsr() {
-        try {
-            requireService().releaseAsr()
-        } catch (_: Exception) {}
-    }
-
-    /** 同步"保持引擎常驻"设置到 :asr 进程（服务端据此决定是否空闲自动释放模型）。 */
-    suspend fun setKeepModelAlive(keepAlive: Boolean) {
-        try {
-            requireService().setKeepModelAlive(keepAlive)
-        } catch (_: Exception) {}
     }
 }
