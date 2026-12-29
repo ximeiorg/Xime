@@ -280,6 +280,7 @@ internal fun parseKeyBinding(
     var textColorDark: KeyColor? = null
     var sound: String? = null
     var icon: String? = null
+    var buttonLayout: ButtonLayout? = null
     for ((kNode, vNode) in map.entries) {
         val name = (kNode as? com.charleskorn.kaml.YamlScalar)?.content ?: continue
         val scalar = (vNode as? com.charleskorn.kaml.YamlScalar)?.content
@@ -300,10 +301,12 @@ internal fun parseKeyBinding(
             "text_color_dark" -> textColorDark = scalar?.let(::parseKeyColor)
             "sound" -> sound = scalar?.trim()?.takeIf { it.isNotEmpty() }
             "icon" -> icon = scalar?.trim()?.takeIf { it.isNotEmpty() }
+            // 按键级布局覆盖：优先于键盘段级 button_layout
+            "button_layout" -> buttonLayout = scalar?.let(ButtonLayout::fromValueOrNull)
         }
     }
     return KeyBinding(tap, doubleTap, longPress, swipeUp, swipeDown, swipeLeft, swipeRight, width,
-        cornerRadius, background, backgroundDark, textColor, textColorDark, sound, icon)
+        cornerRadius, background, backgroundDark, textColor, textColorDark, sound, icon, buttonLayout)
 }
 
 /**
@@ -1015,6 +1018,10 @@ object KeysConfigHelper {
     private var _buttonLayoutBySection: Map<String, ButtonLayout> = emptyMap()
     fun getButtonLayout(isAsciiMode: Boolean): ButtonLayout =
         resolveButtonLayout(isAsciiMode, _activeMergedSection, _buttonLayoutBySection, _buttonLayoutZh, _buttonLayoutEn)
+
+    /** 单个按键的 `button_layout` 覆盖；null 表示未配置，渲染层沿用段级布局。 */
+    fun getKeyButtonLayout(section: String, key: String, isAsciiMode: Boolean = false): ButtonLayout? =
+        getGestureFor(section, key, isAsciiMode)?.buttonLayout
 
     // 键盘行布局默认值：3 字母行（第三行两端功能键与控制行分离，与 xime.yaml 同行结构），
     // 控制行由 normalizeQwertyRows 补齐。第三行必须带 shift/delete：

@@ -1317,6 +1317,7 @@ private fun EnterCell(env: QwertyRowEnv, modifier: Modifier) {
     val enterLongPressMap = enterLongPressConfig?.let { KeysConfigHelper.longPressActionMap(it) }
     val customEnterIcon = rememberCustomKeyIconPainter(enterBinding?.icon ?: enterAction.icon)
     SwipeableKeyButton(
+        layoutMode = enterBinding?.buttonLayout ?: ButtonLayout.STANDARD,
         text = enterAction.label.ifEmpty { env.enterKeyText },
         icon = customEnterIcon,
         iconSize = 25.dp,
@@ -1390,6 +1391,7 @@ private fun ModeChangeCell(env: QwertyRowEnv, modifier: Modifier) {
     val mcLongPressItems = mcLongPressValues?.map { it.label }?.filter { it.isNotEmpty() }?.ifEmpty { null }
         ?: listOf("number", "common_symbol")
     SwipeableKeyButton(
+        layoutMode = mcBinding?.buttonLayout ?: ButtonLayout.STANDARD,
         text = mcTap?.label?.takeIf { it.isNotEmpty() } ?: "?123",
         // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）
         pressText = (mcTap?.label?.takeIf { it.isNotEmpty() } ?: "?123").takeIf { mcTap?.bubble ?: true },
@@ -1514,7 +1516,8 @@ private fun CommaCell(env: QwertyRowEnv, modifier: Modifier) {
         )
     } else {
         SwipeableKeyButton(
-            layoutMode = KeysConfigHelper.getButtonLayout(env.isAsciiMode),
+            layoutMode = KeysConfigHelper.getKeyButtonLayout(env.section, "comma", env.isAsciiMode)
+                ?: KeysConfigHelper.getButtonLayout(env.isAsciiMode),
             text = k2TapLabel,
             // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）
             pressText = k2TapLabel.takeIf { k2KeyGesture?.tap?.bubble ?: true },
@@ -1644,7 +1647,8 @@ private fun EarthCell(env: QwertyRowEnv, modifier: Modifier) {
         )
     } else {
         SwipeableKeyButton(
-            layoutMode = KeysConfigHelper.getButtonLayout(env.isAsciiMode),
+            layoutMode = KeysConfigHelper.getKeyButtonLayout(env.section, "earth", env.isAsciiMode)
+                ?: KeysConfigHelper.getButtonLayout(env.isAsciiMode),
             text = k4TapLabel,
             // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）
             pressText = k4TapLabel.takeIf { k4KeyGesture?.tap?.bubble ?: true },
@@ -1953,7 +1957,8 @@ fun KeyboardRowWithConfig(
                     )
                 } else {
                 SwipeableKeyButton(
-                    layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
+                    layoutMode = KeysConfigHelper.getKeyButtonLayout("qwerty", key, isAsciiMode)
+                        ?: KeysConfigHelper.getButtonLayout(isAsciiMode),
                     text = displayText,
                     icon = customKeyIcon,
                     // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）

@@ -636,6 +636,44 @@ class KeyboardGestureConfigTest {
         assertNull(handwriting.textColor)
     }
 
+    // ── 按键级 button_layout 覆盖 ──
+
+    @Test
+    fun `按键级 button_layout 可解析 standard 与 compact`() {
+        val keys = parse(
+            """
+                earth: { button_layout: standard, tap: { label: "@language", action: "cycle_schema", bubble: false } }
+                q: { button_layout: compact }
+                e: { button_layout: bogus }
+            """.trimIndent()
+        )
+        assertEquals(ButtonLayout.STANDARD, keys["earth"]!!.buttonLayout)
+        assertEquals(ButtonLayout.COMPACT, keys["q"]!!.buttonLayout)
+        assertNull(keys["e"]!!.buttonLayout)
+    }
+
+    @Test
+    fun `只写按键级 button_layout 覆盖时保留默认手势`() {
+        val default = """
+            keyboard:
+              qwerty:
+                button_layout: compact
+                keys:
+                  earth: { tap: { label: "@language", action: "cycle_schema", bubble: false } }
+        """.trimIndent()
+        val custom = """
+            keyboard:
+              qwerty:
+                keys:
+                  earth: { button_layout: standard }
+        """.trimIndent()
+        val (zh, _) = KeysConfigHelper.parseKeyboardGestureTexts(default, custom)!!
+        val earth = zh["earth"]!!
+        assertEquals(ButtonLayout.STANDARD, earth.buttonLayout)
+        assertEquals(GestureAction.CYCLE_SCHEMA, earth.tap!!.action)
+        assertEquals("@language", "@" + earth.tap!!.icon)
+    }
+
     // ── 辅助 ──
 
     private fun parse(
