@@ -50,6 +50,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 3
+    ignore:
+      # Rust 工具链版本与 rust-toolchain.toml 人工同步固定（保证可复现构建）；
+      # dependabot 曾把 action 标签误升到不存在的 Rust 版本 1.120.0 导致 CI 404
+      - dependency-name: "dtolnay/rust-toolchain"
     groups:
       actions:
         patterns:
