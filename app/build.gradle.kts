@@ -247,10 +247,10 @@ dependencies {
     implementation(libs.exp4j)
 
     // ZXing for QR code generation
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
 
     // Ktor embedded server for wireless import
-    implementation("io.ktor:ktor-server-core:3.6.2")
+    implementation("io.ktor:ktor-server-core:3.6.3")
     implementation("io.ktor:ktor-server-cio:3.6.3")
     implementation(libs.kotlinx.serialization.json)
 
