@@ -4,14 +4,15 @@ import android.content.Context
 import com.kingzcheung.xime.model.ModelCategory
 import com.kingzcheung.xime.model.ModelManager
 import com.kingzcheung.xime.model.ModelStorage
+import com.kingzcheung.xime.speech.models.AsrLayout
 import com.kingzcheung.xime.speech.models.AsrModelProfile
 import com.kingzcheung.xime.speech.models.AsrModelRegistry
+import top.jkkoi.xime.model.TinyAsrModelInstaller
 import java.io.File
 
 /**
  * ASR 模型管理与选择。
  *
- * 模型推理由自研的 streaming zipformer2 实现（libasr_jni.so）负责。
  * 模型清单与描述来自「扩展商店」远程索引（[ModelManager]，category=asr），
  * 文件角色映射以内置适配注册表（[AsrModelRegistry]）为准；
  * 索引未加载时回退到注册表清单。
@@ -26,13 +27,9 @@ class AsrModelManager(private val context: Context) {
         private const val PREFS_NAME = "asr_model"
         private const val KEY_SELECTED_MODEL = "selected_model"
 
-        /** 词表文件名（与 [com.kingzcheung.xime.service.AsrInferenceService] 的加载判定一致）。 */
-        private const val TOKENS_FILE = "tokens.txt"
-
         /** 把索引里的 ModelInfo 转换为 ASR 专用模型信息（文件映射按 id 查注册表）。 */
         private fun toAsrModelInfo(info: com.kingzcheung.xime.model.ModelInfo): AsrModelInfo {
             val version = info.resolvedVersion()
-            val fileNames = info.files.map { it.name }
             val profile = AsrModelRegistry.profileOrDefault(info.id)
             return profile.toAsrModelInfo(
                 name = info.name,
@@ -40,7 +37,6 @@ class AsrModelManager(private val context: Context) {
                 // 旧索引版本节点没有 size 字段（空串），回退到模型级 size
                 size = version?.size?.takeIf { it.isNotBlank() } ?: info.size,
                 downloadUrl = info.archiveUrl ?: profile.downloadUrl,
-                files = fileNames
             )
         }
 
@@ -49,7 +45,6 @@ class AsrModelManager(private val context: Context) {
             description: String = this.description,
             size: String = this.size,
             downloadUrl: String = this.downloadUrl,
-            files: List<String> = listOf(encoderFile, encoderMetaFile, decoderFile, joinerFile, tokensFile)
         ): AsrModelInfo = AsrModelInfo(
             id = id,
             name = name,
@@ -57,11 +52,8 @@ class AsrModelManager(private val context: Context) {
             language = language,
             size = size,
             downloadUrl = downloadUrl,
-            modelType = "transducer",
-            files = files,
-            encoderFile = encoderFile,
-            decoderFile = decoderFile,
-            joinerFile = joinerFile
+            files = layout.requiredFiles,
+            layout = layout,
         )
 
         /** 注册表定义顺序（内置模型优先）；索引新增、注册表未知的模型排在最后。 */
@@ -91,12 +83,8 @@ class AsrModelManager(private val context: Context) {
         val language: String,
         val size: String,
         val downloadUrl: String,
-        val modelType: String = "transducer",
         val files: List<String>,
-        val encoderFile: String = "",
-        val decoderFile: String = "",
-        val joinerFile: String = "",
-        val needsAutoPunctuation: Boolean = true
+        val layout: AsrLayout = AsrLayout.Mnn(),
     )
 
     /**
@@ -111,7 +99,7 @@ class AsrModelManager(private val context: Context) {
         val builtInOnly = AsrModelRegistry.profiles
             .filter { it.id !in indexedIds }
             .map { it.toAsrModelInfo() }
-        return fromIndex + builtInOnly
+        return (fromIndex + builtInOnly).sortedBy { registryOrder(it.id) }
     }
 
     /** 所有 ASR 模型 id，用于判断某个 id 是否为已知 ASR 模型。 */
@@ -133,19 +121,20 @@ class AsrModelManager(private val context: Context) {
      * 因此用递归查找；与加载时的文件判定保持一致。
      */
     fun isModelInstalled(modelId: String): Boolean {
-        ModelStorage.migrateLegacyForModel(context, modelId)
         val dir = ModelStorage.getModelDir(context, modelId)
+        val layout = AsrModelRegistry.profileOrDefault(modelId).layout
+        if (layout is AsrLayout.TinyAsr) return TinyAsrModelInstaller.isInstalled(dir)
+        ModelStorage.migrateLegacyForModel(context, modelId)
         if (!dir.isDirectory) return false
-        val info = getModelInfo(modelId)
-        return listOf(info.encoderFile, "${info.encoderFile}.meta", info.decoderFile, info.joinerFile, TOKENS_FILE)
-            .all { name -> findFile(dir, name)?.let { it.exists() && it.length() > 0 } == true }
+        return layout.requiredFiles
+            .all { name -> findFile(dir, name)?.let { it.isFile && it.length() > 0 } == true }
     }
 
     /** 生效模型目录；未下载任何模型时为 null。 */
     fun getSelectedModelDir(): File? {
         val info = getSelectedModelInfo() ?: return null
         // 兼容旧版：自动迁移 asr_models/<id>/ 下的模型文件
-        ModelStorage.migrateLegacyForModel(context, info.id)
+        if (info.layout is AsrLayout.Mnn) ModelStorage.migrateLegacyForModel(context, info.id)
         return ModelStorage.getModelDir(context, info.id)
     }
 

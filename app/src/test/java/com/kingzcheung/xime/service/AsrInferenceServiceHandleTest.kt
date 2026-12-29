@@ -12,20 +12,29 @@ class AsrInferenceServiceHandleTest {
 
     @Test
     fun `尚未加载时需创建句柄`() {
-        assertTrue(AsrInferenceService.shouldReloadHandle(0L, null, "/models/x-asr"))
+        assertTrue(AsrInferenceService.shouldReloadHandle(null, "/models/x-asr"))
     }
 
     @Test
     fun `同一模型目录复用句柄`() {
         assertFalse(
-            AsrInferenceService.shouldReloadHandle(42L, "/models/x-asr", "/models/x-asr")
+            AsrInferenceService.shouldReloadHandle("/models/x-asr", "/models/x-asr")
         )
     }
 
     @Test
     fun `切换模型目录需重建句柄`() {
         assertTrue(
-            AsrInferenceService.shouldReloadHandle(42L, "/models/zipformer-zh-int8", "/models/x-asr")
+            AsrInferenceService.shouldReloadHandle("/models/zipformer-zh-int8", "/models/x-asr")
         )
+    }
+
+    @Test
+    fun `跨引擎切换时双向重建`() {
+        val tiny = "/models/tinyasr-zh-int4"
+        val mnn = "/models/zipformer-zh-int8"
+        assertTrue(AsrInferenceService.shouldReloadHandle(mnn, tiny))
+        assertTrue(AsrInferenceService.shouldReloadHandle(tiny, mnn))
+        assertFalse(AsrInferenceService.shouldReloadHandle(tiny, tiny))
     }
 }

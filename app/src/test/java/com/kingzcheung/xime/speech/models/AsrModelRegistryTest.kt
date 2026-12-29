@@ -23,11 +23,12 @@ class AsrModelRegistryTest {
     fun `findById returns registered profile`() {
         val profile = AsrModelRegistry.findById("zipformer-zh-int8")
         assertNotNull(profile)
-        assertEquals("encoder.mnn", profile!!.encoderFile)
-        assertEquals("decoder.mnn", profile.decoderFile)
-        assertEquals("joiner.mnn", profile.joinerFile)
-        assertEquals("tokens.txt", profile.tokensFile)
-        assertEquals("encoder.mnn.meta", profile.encoderMetaFile)
+        val layout = profile!!.layout as AsrLayout.Mnn
+        assertEquals("encoder.mnn", layout.encoder)
+        assertEquals("decoder.mnn", layout.decoder)
+        assertEquals("joiner.mnn", layout.joiner)
+        assertEquals("tokens.txt", layout.tokens)
+        assertEquals("encoder.mnn.meta", layout.metadata)
     }
 
     @Test
@@ -46,20 +47,18 @@ class AsrModelRegistryTest {
         val fallback = AsrModelRegistry.profileOrDefault("index-only-model")
         assertEquals("index-only-model", fallback.id)
         // 与旧版硬编码布局一致，保证索引先行、App 未更新时模型仍可加载
-        assertEquals("encoder.mnn", fallback.encoderFile)
-        assertEquals("decoder.mnn", fallback.decoderFile)
-        assertEquals("joiner.mnn", fallback.joinerFile)
-        assertEquals("tokens.txt", fallback.tokensFile)
+        val layout = fallback.layout as AsrLayout.Mnn
+        assertEquals("encoder.mnn", layout.encoder)
+        assertEquals("decoder.mnn", layout.decoder)
+        assertEquals("joiner.mnn", layout.joiner)
+        assertEquals("tokens.txt", layout.tokens)
     }
 
     @Test
     fun `all profiles declare required inference files`() {
         AsrModelRegistry.profiles.forEach { profile ->
-            assertTrue(profile.encoderFile.isNotBlank())
-            assertTrue(profile.decoderFile.isNotBlank())
-            assertTrue(profile.joinerFile.isNotBlank())
-            assertTrue(profile.tokensFile.isNotBlank())
-            assertTrue(profile.encoderMetaFile.endsWith(".meta"))
+            assertTrue(profile.layout.requiredFiles.isNotEmpty())
+            assertTrue(profile.layout.requiredFiles.all { it.isNotBlank() })
             assertTrue(profile.downloadUrl.isNotBlank())
         }
     }
@@ -68,13 +67,25 @@ class AsrModelRegistryTest {
     fun `x-asr punct profile declares its package layout`() {
         val profile = AsrModelRegistry.findById("x-asr-480ms-zh-en-punct-int8")
         assertNotNull(profile)
-        assertEquals("encoder.mnn", profile!!.encoderFile)
-        assertEquals("decoder.mnn", profile.decoderFile)
-        assertEquals("joiner.mnn", profile.joinerFile)
-        assertEquals("tokens.txt", profile.tokensFile)
-        assertEquals("encoder.mnn.meta", profile.encoderMetaFile)
+        val layout = profile!!.layout as AsrLayout.Mnn
+        assertEquals("encoder.mnn", layout.encoder)
+        assertEquals("decoder.mnn", layout.decoder)
+        assertEquals("joiner.mnn", layout.joiner)
+        assertEquals("tokens.txt", layout.tokens)
+        assertEquals("encoder.mnn.meta", layout.metadata)
         assertEquals("zh-en", profile.language)
         // 该包为带标点变体：词表含标点 token，描述须注明
         assertTrue(profile.description.contains("标点"))
+    }
+
+    @Test
+    fun `tinyasr appends a separate two file layout without changing defaults`() {
+        assertEquals(
+            listOf("zipformer-zh-int8", "x-asr-480ms-zh-en-punct-int8", "tinyasr-zh-int4"),
+            AsrModelRegistry.profiles.take(3).map { it.id },
+        )
+        val layout = AsrModelRegistry.profileOrDefault("tinyasr-zh-int4").layout as AsrLayout.TinyAsr
+        assertEquals(listOf("zh.tzf", "silero_vad.onnx"), layout.requiredFiles)
+        assertEquals("zh-Hans", layout.languageCode)
     }
 }

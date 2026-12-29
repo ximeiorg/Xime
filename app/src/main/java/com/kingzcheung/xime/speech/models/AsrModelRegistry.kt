@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.speech.models
 
+import top.jkkoi.xime.speech.models.TinyAsrZhInt4Profile
+
 /**
  * 本地 ASR 模型适配注册表。
  *
@@ -13,6 +15,7 @@ object AsrModelRegistry {
     val profiles: List<AsrModelProfile> = listOf(
         ZipformerZhInt8Profile,
         XAsr480msZhEnPunctInt8Profile,
+        TinyAsrZhInt4Profile,
     )
 
     val default: AsrModelProfile = profiles.first()

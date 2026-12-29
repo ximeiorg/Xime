@@ -51,4 +51,15 @@ class AsrModelManagerSelectionTest {
         val effective = AsrModelManager.pickEffectiveModel(listOf(xAsr, zipformer), null) { true }
         assertEquals(zipformer.id, effective?.id)
     }
+
+    @Test
+    fun `tinyasr respects previous choice and falls back after deletion`() {
+        val tiny = model("tinyasr-zh-int4")
+        val models = listOf(tiny, xAsr, zipformer)
+        assertEquals(zipformer, AsrModelManager.pickEffectiveModel(models, null) { true })
+        assertEquals(xAsr, AsrModelManager.pickEffectiveModel(models, xAsr.id) { true })
+        assertEquals(tiny, AsrModelManager.pickEffectiveModel(models, tiny.id) { true })
+        assertEquals(xAsr, AsrModelManager.pickEffectiveModel(models, tiny.id) { it == xAsr.id })
+        assertEquals(tiny, AsrModelManager.pickEffectiveModel(models, null) { it == tiny.id })
+    }
 }
