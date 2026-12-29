@@ -160,9 +160,10 @@ class QuickJsAsyncCapabilityTest {
                     " 'stack=' + (typeof e.stack)].join('|'); } })()"
             )
             // 契约：Kotlin 异常转 JS 后 name 为类全名、自定义属性（code）丢失、message 保留。
-            // 宿主据此在 bootstrap 层用 XimeError wrapper 显式转换（判别式桥 + throw XimeError）。
+            // quickjs-kt 1.1.4 起移除旧 error.stack 对象转换，stack 变为字符串（仍为 truthy，
+            // bootstrap 的 cause.stack 透传逻辑不受影响）。
             assertEquals(
-                "name=" + XimeTestError::class.java.name + "|code=undefined|message=连接失败|stack=object",
+                "name=" + XimeTestError::class.java.name + "|code=undefined|message=连接失败|stack=string",
                 shape
             )
         }
