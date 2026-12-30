@@ -107,7 +107,7 @@ internal fun parseNinePatchInfo(
     )
 }
 
-/** 已解码的键帽九宫格背景图；[fillMask] 为边框内部填充区，[shadowMask] 为键帽完整轮廓。 */
+/** 已解码的键帽九宫格背景图；[fillMask] 为边框内部填充区（整图不透明时退回完整轮廓），[shadowMask] 为键帽完整轮廓。 */
 internal data class KeyBackgroundImage(
     val bitmap: ImageBitmap,
     val ninePatch: NinePatchInfo,
@@ -194,11 +194,14 @@ private fun buildKeyMasks(bitmap: Bitmap, border: Int): Pair<ImageBitmap?, Image
     val fill = computeKeyFillMask(width, height, border) { x, y ->
         (pixels[y * width + x] ushr 24) and 0xFF
     }
-    if (fill.none { it }) return null to null
+    val hasFill = fill.any { it }
     val silhouette = BooleanArray(width * height) { index ->
         fill[index] || ((pixels[index] ushr 24) and 0xFF) >= 8
     }
-    return fill.toMaskBitmap(width, height) to silhouette.toMaskBitmap(width, height)
+    if (silhouette.none { it }) return null to null
+    // 不透明整图没有可填充的透明中心：改用完整轮廓作蒙版，按压遮罩才不会退化成直角矩形
+    val mask = if (hasFill) fill else silhouette
+    return mask.toMaskBitmap(width, height) to silhouette.toMaskBitmap(width, height)
 }
 
 /** 从键盘上下文加载的键帽背景图；未配置时 null，所有按键回退纯色键帽。 */
