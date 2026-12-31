@@ -96,6 +96,7 @@ fuzzy_pinyin:
 #
 # color_schemes 每个主题可用的颜色字段（未设置的会回退到全局 keyboard.colors 默认值）：
 #   primary_color          - 主题强调色（种子色）
+#   primary_color_dark     - 暗色模式的强调色（可选；未设置时按 primary_color 提亮 45%
 #   keyboard_bg_color      - 键盘背景后备色（配置了 keyboard_background 时以 background 为准）
 #   key_bg_color / key_bg_color_dark           - 按键底色（亮/暗）
 #   special_key_bg_color / _dark               - 特殊按键底色（亮/暗）
@@ -560,7 +561,8 @@ keyboard:
   # 平板设备档另可写 <键盘名>_tablet（平板上覆盖同名基础覆盖，见下方示例）。
   # 例如：t9: { corner_radius: 8, spacing_x: 1, spacing_y: 2 }
   # 单个按键也可在对应键盘的 keys.<id> 下写 corner_radius / background / background_dark /
-  # text_color / text_color_dark 覆盖外观（见下方「26 键全键盘手势配置」说明），未写则沿用这里的全局值。
+  # text_color / text_color_dark / background_image / background_image_dark 覆盖外观
+  # （见下方「26 键全键盘手势配置」说明），未写则沿用这里的全局值。
   # alpha_dark:    深色主题下的键帽不透明度上限（%），不写时沿用 alpha
   # alpha:         键帽不透明度**上限**（%，默认 100 = 不限制）。只压低不抬高：
   #                浅色键帽 0xFFFFFF 会被压到该值；暗色键帽 0x60FFFFFF（38%）本来就是半透明，
@@ -569,9 +571,11 @@ keyboard:
   #                光走上下两条边（顶边亮、底边是余光），左右两条边留空
   # background_image:      键帽九宫格背景图（.9.png，路径规则同主题图片：相对 rime/ 或 themes/...）；
   #                        拉伸区由 .9.png 四边黑线标记；图片先铺纯色键帽底再叠图，
-  #                        透明区域露出底色（可保留 ?123 / 回车等按键级配色），
+  #                        透明区域露出底色（可保留 ?123 / 回车等按键级配色）；整图不透明时
+  #                        底色可显式置 0x01000000 等近透明色（不能写 0x00000000，也不能删除）；
   #                        固定角按图片像素 1:1 绘制并最近邻采样；不配置时沿用纯色键帽
   # background_image_dark: 暗色模式的键帽背景图；未配置时沿用 background_image
+  # 按键级 background_image / background_image_dark 可覆盖单个键（如强调键用独立键帽图）
   key:
     corner_radius: 8
     alpha: 100

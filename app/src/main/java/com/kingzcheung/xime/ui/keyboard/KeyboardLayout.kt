@@ -952,10 +952,11 @@ internal fun FunctionKeyCell(id: String, env: QwertyRowEnv, modifier: Modifier) 
     val radius = style.cornerRadius ?: LocalKeyCornerRadius.current
     val regularImage = LocalKeyBackgroundImage.current
     val specialImage = LocalSpecialKeyBackgroundImage.current
+    val overrideImage = rememberKeyBackgroundImageOverride(style.backgroundImage)
     CompositionLocalProvider(
         LocalKeyCornerRadius provides radius,
-        // 功能键使用独立键帽积雪造型；未配置时沿用普通键帽图
-        LocalKeyBackgroundImage provides (specialImage ?: regularImage),
+        // 按键级背景图优先；功能键使用独立键帽图；未配置时沿用普通键帽图
+        LocalKeyBackgroundImage provides (overrideImage ?: specialImage ?: regularImage),
     ) {
         when (id) {
             "shift" -> ShiftCell(keyEnv, modifier)
@@ -1924,8 +1925,12 @@ fun KeyboardRowWithConfig(
             val keyBackground = keyStyle.background ?: config.keyBackgroundColor
             val keyText = keyStyle.textColor ?: config.keyTextColor
             val keyRadius = keyStyle.cornerRadius ?: LocalKeyCornerRadius.current
+            val keyImageOverride = rememberKeyBackgroundImageOverride(keyStyle.backgroundImage)
 
-            CompositionLocalProvider(LocalKeyCornerRadius provides keyRadius) {
+            CompositionLocalProvider(
+                LocalKeyCornerRadius provides keyRadius,
+                LocalKeyBackgroundImage provides (keyImageOverride ?: LocalKeyBackgroundImage.current),
+            ) {
                 if (compactButton) {
                     SwipeableKeyButtonLandscape(
                         text = displayText,

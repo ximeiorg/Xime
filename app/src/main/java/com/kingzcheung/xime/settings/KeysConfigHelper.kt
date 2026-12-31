@@ -281,6 +281,8 @@ internal fun parseKeyBinding(
     var sound: String? = null
     var icon: String? = null
     var buttonLayout: ButtonLayout? = null
+    var backgroundImage: String? = null
+    var backgroundImageDark: String? = null
     for ((kNode, vNode) in map.entries) {
         val name = (kNode as? com.charleskorn.kaml.YamlScalar)?.content ?: continue
         val scalar = (vNode as? com.charleskorn.kaml.YamlScalar)?.content
@@ -303,10 +305,13 @@ internal fun parseKeyBinding(
             "icon" -> icon = scalar?.trim()?.takeIf { it.isNotEmpty() }
             // 按键级布局覆盖：优先于键盘段级 button_layout
             "button_layout" -> buttonLayout = scalar?.let(ButtonLayout::fromValueOrNull)
+            "background_image" -> backgroundImage = scalar?.trim()?.takeIf { it.isNotEmpty() }
+            "background_image_dark" -> backgroundImageDark = scalar?.trim()?.takeIf { it.isNotEmpty() }
         }
     }
     return KeyBinding(tap, doubleTap, longPress, swipeUp, swipeDown, swipeLeft, swipeRight, width,
-        cornerRadius, background, backgroundDark, textColor, textColorDark, sound, icon, buttonLayout)
+        cornerRadius, background, backgroundDark, textColor, textColorDark, sound, icon, buttonLayout,
+        backgroundImage, backgroundImageDark)
 }
 
 /**
@@ -541,6 +546,9 @@ data class ColorSchemeEntry(
     /** 主色；null 表示未配置（可用 0x000000 显式指定纯黑，勿改用哨兵值判定）。 */
     @SerialName("primary_color")
     val primaryColor: Long? = null,
+    /** 暗色模式主色/强调色；null 时回退 primary_color 提亮 45%。 */
+    @SerialName("primary_color_dark")
+    val primaryColorDark: Long? = null,
     @SerialName("keyboard_bg_color")
     val keyboardBgColor: Long? = null,
     @SerialName("key_bg_color")
@@ -2660,6 +2668,7 @@ object KeysConfigHelper {
             result[id] = base.copy(
                 name = customEntry.name.ifEmpty { base.name },
                 primaryColor = customEntry.primaryColor ?: base.primaryColor,
+                primaryColorDark = customEntry.primaryColorDark ?: base.primaryColorDark,
                 keyboardBgColor = customEntry.keyboardBgColor ?: base.keyboardBgColor,
                 keyBgColor = customEntry.keyBgColor ?: base.keyBgColor,
                 keyBgColorDark = customEntry.keyBgColorDark ?: base.keyBgColorDark,
