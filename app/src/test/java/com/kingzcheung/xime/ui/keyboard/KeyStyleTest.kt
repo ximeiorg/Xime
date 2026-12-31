@@ -112,6 +112,21 @@ class KeyStyleTest {
     }
 
     @Test
+    fun `按键级背景图优先取暗色并回退亮色`() {
+        val lightOnly = KeyBinding(backgroundImage = "themes/a/key_gold.9.png")
+        assertEquals("themes/a/key_gold.9.png", lightOnly.toKeyStyle(false, lightColors).backgroundImage)
+        assertEquals("themes/a/key_gold.9.png", lightOnly.toKeyStyle(true, darkColors).backgroundImage)
+        assertFalse(lightOnly.toKeyStyle(false, lightColors).isEmpty)
+
+        val both = KeyBinding(
+            backgroundImage = "themes/a/key_gold.9.png",
+            backgroundImageDark = "themes/a/key_gold_dark.9.png",
+        )
+        assertEquals("themes/a/key_gold.9.png", both.toKeyStyle(false, lightColors).backgroundImage)
+        assertEquals("themes/a/key_gold_dark.9.png", both.toKeyStyle(true, darkColors).backgroundImage)
+    }
+
+    @Test
     fun `暗色文字色优先且未配置时沿用亮色文字色`() {
         val both = KeyBinding(
             textColor = KeyColor.Hex(0xFF112233),

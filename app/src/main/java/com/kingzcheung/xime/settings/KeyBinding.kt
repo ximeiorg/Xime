@@ -85,6 +85,10 @@ class KeyBinding(
     val sound: String? = null,
     val icon: String? = null,
     val buttonLayout: ButtonLayout? = null,
+    /** 该键键帽背景图（路径规则同主题图片）；null = 沿用键盘级/主题键帽图 */
+    val backgroundImage: String? = null,
+    /** 暗色模式下的该键键帽背景图；null = 沿用 [backgroundImage] */
+    val backgroundImageDark: String? = null,
 )
 
 /** 只写了外观/声音字段（corner_radius / background / text_color / sound 等）的覆盖。 */
@@ -94,7 +98,7 @@ internal fun KeyBinding.isStyleOnlyOverride(): Boolean =
         width == null &&
         (cornerRadius != null || background != null || backgroundDark != null ||
             textColor != null || textColorDark != null || sound != null || icon != null ||
-            buttonLayout != null)
+            buttonLayout != null || backgroundImage != null || backgroundImageDark != null)
 
 /**
  * 合并按键配置：
@@ -123,6 +127,8 @@ internal fun mergeKeyBinding(base: KeyBinding?, override: KeyBinding): KeyBindin
         sound = override.sound ?: base.sound,
         icon = override.icon ?: base.icon,
         buttonLayout = override.buttonLayout ?: base.buttonLayout,
+        backgroundImage = override.backgroundImage ?: base.backgroundImage,
+        backgroundImageDark = override.backgroundImageDark ?: base.backgroundImageDark,
     )
 }
 

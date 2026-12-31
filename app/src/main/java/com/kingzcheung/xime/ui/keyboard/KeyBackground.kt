@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -322,6 +323,26 @@ internal fun rememberSpecialKeyBackgroundImage(isDarkTheme: Boolean): KeyBackgro
     val keyConfig = remember(configVersion) { KeysConfigHelper.getKeyboardKeyConfig() }
     val src = resolveSpecialKeyBackgroundSource(isDarkTheme, keyConfig) ?: return null
     return remember(context, src, configVersion) { decodeKeyBackgroundImage(context, src) }
+}
+
+/** 按键级键帽背景图（`keys.<id>.background_image(_dark)`）；未配置返回 null。 */
+@Composable
+internal fun rememberKeyBackgroundImageOverride(src: String?): KeyBackgroundImage? {
+    if (src.isNullOrBlank()) return null
+    val context = LocalContext.current
+    val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
+    return remember(context, src, configVersion) { decodeKeyBackgroundImage(context, src) }
+}
+
+/** 用按键级键帽图覆盖当前 LocalKeyBackgroundImage；未配置时保持原图。 */
+@Composable
+internal fun KeyBackgroundOverride(src: String?, content: @Composable () -> Unit) {
+    val override = rememberKeyBackgroundImageOverride(src)
+    if (override == null) {
+        content()
+    } else {
+        CompositionLocalProvider(LocalKeyBackgroundImage provides override) { content() }
+    }
 }
 
 /**

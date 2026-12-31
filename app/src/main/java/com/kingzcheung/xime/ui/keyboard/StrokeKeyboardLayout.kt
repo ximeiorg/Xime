@@ -667,18 +667,21 @@ private fun StrokeKeyboardContent(
                 shadowShapeRadius = shadowShapeRadius,
                 compactMode = compactMode,
             )
-            StrokeSymbolButton(
-                text = tr(R.string.s_queding),
-                onClick = { onKeyPress("enter") },
-                backgroundColor = styleFor("enter").background ?: specialKeyBackgroundColor,
-                textColor = styleFor("enter").textColor ?: specialKeyTextColor,
-                modifier = Modifier.weight(2f),
-                onPress = { onKeyPressDown?.invoke("enter") },
-                shadowEnabled = shadowEnabled,
-                shadowElevation = shadowElevation,
-                shadowShapeRadius = shadowShapeRadius,
-                fontSize = androidx.compose.ui.unit.TextUnit.Unspecified,
-            )
+            val enterStyle = styleFor("enter")
+            KeyBackgroundOverride(enterStyle.backgroundImage) {
+                StrokeSymbolButton(
+                    text = tr(R.string.s_queding),
+                    onClick = { onKeyPress("enter") },
+                    backgroundColor = enterStyle.background ?: specialKeyBackgroundColor,
+                    textColor = enterStyle.textColor ?: specialKeyTextColor,
+                    modifier = Modifier.weight(2f),
+                    onPress = { onKeyPressDown?.invoke("enter") },
+                    shadowEnabled = shadowEnabled,
+                    shadowElevation = shadowElevation,
+                    shadowShapeRadius = shadowShapeRadius,
+                    fontSize = androidx.compose.ui.unit.TextUnit.Unspecified,
+                )
+            }
         }
     }
 }

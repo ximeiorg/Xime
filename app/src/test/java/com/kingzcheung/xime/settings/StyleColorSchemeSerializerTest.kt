@@ -189,6 +189,27 @@ class StyleColorSchemeSerializerTest {
     }
 
     @Test
+    fun `color_schemes 的 primary_color_dark 可以解析并合并`() {
+        val config = yaml.decodeFromString(
+            XimeConfig.serializer(),
+            "color_schemes:\n" +
+                "  peach:\n" +
+                "    name: \"蜜桃奶霜\"\n" +
+                "    primary_color: 0xE8795F\n" +
+                "    primary_color_dark: 0xFFAE99\n"
+        )
+        val entry = config.colorSchemes?.get("peach")
+        assertEquals(0xE8795FL, entry?.primaryColor)
+        assertEquals(0xFFAE99L, entry?.primaryColorDark)
+
+        val default = mapOf("peach" to ColorSchemeEntry(primaryColor = 0x111111, primaryColorDark = 0x222222))
+        val custom = mapOf("peach" to ColorSchemeEntry(name = "蜜桃奶霜"))
+        val merged = KeysConfigHelper.mergeColorSchemesForTest(default, custom)
+        assertEquals(0x111111L, merged?.get("peach")?.primaryColor)
+        assertEquals(0x222222L, merged?.get("peach")?.primaryColorDark)
+    }
+
+    @Test
     fun `mergeColorSchemes 显式纯黑主色不被当作未配置`() {
         val default = mapOf("mono" to ColorSchemeEntry(name = "墨黑", primaryColor = 0xE65100))
         val custom = mapOf("mono" to ColorSchemeEntry(primaryColor = 0x000000))

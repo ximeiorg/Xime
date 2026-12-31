@@ -719,9 +719,10 @@ private fun T9KeyboardContent(
         val specialImage = LocalSpecialKeyBackgroundImage.current
         val useSpecialImage = specialImage != null && id != "candidates" &&
             (id in KeysConfigHelper.T9_FUNCTION_KEY_IDS || id in KeysConfigHelper.FUNCTION_KEY_IDS)
+        val overrideImage = rememberKeyBackgroundImageOverride(style.backgroundImage)
         CompositionLocalProvider(
             LocalKeyBackgroundImage provides (
-                if (useSpecialImage) specialImage else LocalKeyBackgroundImage.current
+                overrideImage ?: if (useSpecialImage) specialImage else LocalKeyBackgroundImage.current
             ),
         ) {
         when (id) {

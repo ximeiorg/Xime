@@ -220,7 +220,7 @@ object KeyboardThemes {
         }
         val primary = entry.primaryColor ?: extractImageSeedColor(context, entry)
         val cfgColor = longToColor(primary)
-        val lightened = lightenColor(cfgColor)
+        val lightened = entry.primaryColorDark?.let { longToColor(it) } ?: lightenColor(cfgColor)
         val veryLight = lightenColor(cfgColor, 0.8f)
         val global = KeysConfigHelper.getKeyboardColors()
 
@@ -447,7 +447,7 @@ object KeyboardThemes {
         }
         val primary = entry.primaryColor ?: extractImageSeedColor(context, entry)
         val cfgColor = longToColor(primary)
-        val lightened = lightenColor(cfgColor)
+        val lightened = entry.primaryColorDark?.let { longToColor(it) } ?: lightenColor(cfgColor)
         val global = KeysConfigHelper.getKeyboardColors()
         return scheme.copy(
             name = entry.name.ifEmpty { scheme.name },

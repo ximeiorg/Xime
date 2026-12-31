@@ -31,8 +31,10 @@ internal data class KeyStyleOverride(
     val cornerRadius: Dp? = null,
     val background: Color? = null,
     val textColor: Color? = null,
+    val backgroundImage: String? = null,
 ) {
-    val isEmpty: Boolean get() = cornerRadius == null && background == null && textColor == null
+    val isEmpty: Boolean
+        get() = cornerRadius == null && background == null && textColor == null && backgroundImage == null
 }
 
 @Composable
@@ -49,6 +51,7 @@ internal fun keyStyleOverride(
 internal fun KeyBinding.toKeyStyle(isDarkTheme: Boolean, colors: KeyStyleColors): KeyStyleOverride {
     val bgSpec = if (isDarkTheme) backgroundDark ?: background else background
     val fgSpec = if (isDarkTheme) textColorDark ?: textColor else textColor
+    val bgImage = if (isDarkTheme) backgroundImageDark ?: backgroundImage else backgroundImage
     val bg = bgSpec?.resolve(colors)
     val fg = fgSpec?.resolve(colors)
     return KeyStyleOverride(
@@ -56,6 +59,7 @@ internal fun KeyBinding.toKeyStyle(isDarkTheme: Boolean, colors: KeyStyleColors)
         background = bg,
         // 显式文字色优先；未配置（或记号无法解析）时再按背景亮度自动取对比色
         textColor = fg ?: bg?.let(::contrastTextColor),
+        backgroundImage = bgImage,
     )
 }
 

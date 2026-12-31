@@ -339,16 +339,18 @@ fun HandwritingKeyboardLayout(
                     "123", "ABC" -> 0.7f
                     else -> 1f
                 }
-                Box(
-                    modifier = Modifier.weight(w).fillMaxSize().padding(keyPadding)
-                        .clip(RoundedCornerShape(radius))
-                        .keyFaceBackground(color = if (pressedButton == idx) Color(0x40000000) else bg, isPressed = pressedButton == idx),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text, color = txtColor, fontSize = buttonFontSize,
-                        fontWeight = if (text.length <= 1) FontWeight.Normal else FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        fontFamily = AppFonts.keyFontFamily)
+                KeyBackgroundOverride(style.backgroundImage) {
+                    Box(
+                        modifier = Modifier.weight(w).fillMaxSize().padding(keyPadding)
+                            .clip(RoundedCornerShape(radius))
+                            .keyFaceBackground(color = if (pressedButton == idx) Color(0x40000000) else bg, isPressed = pressedButton == idx),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text, color = txtColor, fontSize = buttonFontSize,
+                            fontWeight = if (text.length <= 1) FontWeight.Normal else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            fontFamily = AppFonts.keyFontFamily)
+                    }
                 }
             }
         }

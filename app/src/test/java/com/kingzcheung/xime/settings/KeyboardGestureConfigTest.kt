@@ -459,6 +459,42 @@ class KeyboardGestureConfigTest {
     }
 
     @Test
+    fun `按键级背景图可解析且暗色可回退`() {
+        val keys = parse(
+            """
+                enter: { background_image: "themes/a/key_accent.9.png", background_image_dark: "themes/a/key_accent_dark.9.png" }
+                q: { background_image: "themes/a/key_special.9.png" }
+                w: { background_image: "   " }
+            """.trimIndent()
+        )
+        assertEquals("themes/a/key_accent.9.png", keys["enter"]!!.backgroundImage)
+        assertEquals("themes/a/key_accent_dark.9.png", keys["enter"]!!.backgroundImageDark)
+        assertEquals("themes/a/key_special.9.png", keys["q"]!!.backgroundImage)
+        assertNull(keys["q"]!!.backgroundImageDark)
+        assertNull(keys["w"]!!.backgroundImage)
+    }
+
+    @Test
+    fun `只写按键级背景图覆盖时保留默认手势`() {
+        val default = """
+            keyboard:
+              qwerty:
+                keys:
+                  enter: { tap: "enter" }
+        """.trimIndent()
+        val custom = """
+            keyboard:
+              qwerty:
+                keys:
+                  enter: { background_image: "themes/a/key_accent.9.png" }
+        """.trimIndent()
+        val (zh, _) = KeysConfigHelper.parseKeyboardGestureTexts(default, custom)!!
+        val enter = zh["enter"]!!
+        assertEquals("themes/a/key_accent.9.png", enter.backgroundImage)
+        assertEquals("enter", enter.tap!!.value)
+    }
+
+    @Test
     fun `按键级外观未配置时保持默认`() {
         val kc = parse("""q: { tap: "q" }""")["q"]!!
         assertNull(kc.cornerRadius)
