@@ -16,6 +16,7 @@ import com.kingzcheung.xime.ui.keyboard.AsciiKeyboardContext
  */
 class KeyboardAsciiStateMachine {
 
+    private var defaultMainAscii: Boolean = false
     private var mainAsciiMode: Boolean? = null
     private var numberAsciiMode: Boolean? = null
 
@@ -31,14 +32,13 @@ class KeyboardAsciiStateMachine {
      * attach：返回目标引擎模式；与引擎一致时返回 null（无需切换）。
      *
      * fallback 语义（记忆缺失时）：
-     * - MAIN → 默认中文：与「英文态不跨收起存活」的全局决策一致（onStartInput 的
-     *   ascii 确定性决策同为默认中文）。记忆缺失时引擎可能仍停留在面板态
-     *   （符号面板首入默认英文），不能拿它当主键盘的应有状态。
+     * - MAIN → 回落到本会话基准主键盘态（默认中文；开启中英记忆且上次为英文时为英文），
+     *   避免引擎停留在面板态时污染主键盘。
      * - NUMBER_PANEL → 引擎当前状态。
      */
     fun targetFor(context: AsciiKeyboardContext, engineAscii: Boolean): Boolean? {
         val target = when (context) {
-            AsciiKeyboardContext.MAIN -> mainAsciiMode ?: false
+            AsciiKeyboardContext.MAIN -> mainAsciiMode ?: defaultMainAscii
             AsciiKeyboardContext.NUMBER_PANEL -> numberAsciiMode ?: engineAscii
         }
         return if (target != engineAscii) target else null
@@ -53,8 +53,9 @@ class KeyboardAsciiStateMachine {
      */
     fun mainAsciiForLayout(engineAscii: Boolean): Boolean = mainAsciiMode ?: engineAscii
 
-    /** 新输入会话：清空全部记忆，从引擎当前状态重新开始 */
-    fun reset() {
+    /** 新输入会话：清空全部记忆并记录本会话主键盘默认中英态 */
+    fun reset(defaultMainAscii: Boolean = false) {
+        this.defaultMainAscii = defaultMainAscii
         mainAsciiMode = null
         numberAsciiMode = null
     }

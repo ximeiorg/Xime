@@ -128,11 +128,12 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     private val _shiftMode = MutableStateFlow(ShiftMode.OFF)
     val shiftMode: StateFlow<ShiftMode> = _shiftMode.asStateFlow()
 
-    // 首帧布局：从持久化方案同步推导，不依赖引擎异步就绪。
-    // 冷启动/服务重建时若用固定默认值，弹出键盘会先渲染全键盘、
-    // 引擎就绪更新方案后才切到九键/笔画，表现为布局闪烁
+    // 首帧布局：从持久化方案与中英记忆同步推导，不依赖引擎异步就绪。
+    // 冷启动/服务重建时若用固定默认值，弹出键盘会先渲染默认布局再闪烁切换
+    private val initialAsciiMode = SettingsPreferences.isRememberAsciiModeEnabled(application) &&
+        SettingsPreferences.getPersistedAsciiMode(application)
     private val initialKbState = initialKeyboardLayoutState(
-        isAsciiMode = false,
+        isAsciiMode = initialAsciiMode,
         schemaId = SettingsPreferences.getCurrentSchema(application),
     )
 
@@ -346,7 +347,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                 // 面板（数字/符号）不应被新会话事件重置，否则输入一个数字后键盘会切回全键盘
                 if (current is KeyboardViewState.NumberPanel || current is KeyboardViewState.CommonSymbolPanel) {
                     Triple(current, _page.value, _keyboardState.value)
-                } else if (currentPage is KeyboardPage.Main && currentPage.type == MainType.HANDWRITING
+                } else if (!action.isAsciiMode && currentPage is KeyboardPage.Main && currentPage.type == MainType.HANDWRITING
                     && (action.schemaId.isEmpty() || isHandwritingSchema(action.schemaId))
                 ) {
                     // 仅在当前确为手写方案（或方案未知）时保持手写页；事件携带其他
@@ -628,7 +629,10 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             _page.value = KeyboardPage.Panel(PanelType.NUMBER, MainType.FULL)
         } else {
             _keyboardState.value = initialKeyboardLayoutState(isAsciiMode, schemaId)
-            if (_page.value !is KeyboardPage.Main) {
+            val currentPage = _page.value
+            if (currentPage !is KeyboardPage.Main ||
+                (isAsciiMode && currentPage.type == MainType.HANDWRITING)
+            ) {
                 _page.value = KeyboardPage.Main(MainType.FULL)
             }
         }

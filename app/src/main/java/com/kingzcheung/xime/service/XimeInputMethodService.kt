@@ -369,6 +369,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var editorRestricted: Boolean = false
     /** 秘密输入框（密码/TYPE_NULL）：英文联想与回删替换的统一禁用线 */
     private var editorSecret: Boolean = false
+    /** 密码类输入框标记：主线程写（onStartInput）、key-processing 线程读（禁止持久化污染），volatile 保证可见性。 */
+    @Volatile
+    internal var editorPassword: Boolean = false
 
     internal var isTrackingVoiceButtons = false
     internal var voiceRecordingStarted = false
@@ -935,9 +938,25 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     
                     sessionController.updateSchemaName()
                     // onStartInput 在部署进行中会跳过 schema 切换与选项恢复，
-                    // 部署完成后这里补齐 UI 状态，保证键盘可用
-                    withContext(Dispatchers.IO) {
+                    // 部署完成后在 IO 线程补齐方案选项与 ascii 决策，避免主线程调 JNI
+                    val editorInfo = currentInputEditorInfo
+                    val (startAscii, initSchemaId) = withContext(Dispatchers.IO) {
                         sessionController.restorePersistedSchemaOptions()
+                        val ascii = asciiModeController.applyStartDecision(editorInfo)
+                        val sid = if (isHandwritingSchema(savedSchema)) {
+                            savedSchema
+                        } else {
+                            rimeEngine.getCurrentSchema().ifBlank { savedSchema }
+                        }
+                        ascii to sid
+                    }
+                    if (editorInfo != null && (startAscii != uiState.value.isAsciiMode || startAscii)) {
+                        uiState.value = uiState.value.copy(isAsciiMode = startAscii)
+                        val forceNumberPanel = EditorInfoClassifier.isNumberEditor(editorInfo) &&
+                            SettingsPreferences.isAutoNumberKeyboardEnabled(this@XimeInputMethodService)
+                        keyboardViewModel.resetKeyboard(startAscii, initSchemaId, forceNumberPanel)
+                    } else if (startAscii != uiState.value.isAsciiMode) {
+                        uiState.value = uiState.value.copy(isAsciiMode = startAscii)
                     }
                     updateUI()
                     Log.d(TAG, "initRimeEngine: Rime engine initialized successfully")
@@ -2453,6 +2472,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         editorRestricted = EditorInfoClassifier.isRestrictedEditor(attribute)
         // 秘密输入框判定（密码/终端，不含 NO_SUGGESTIONS）：英文联想/回删替换的禁用线
         editorSecret = EditorInfoClassifier.isSecretEditor(attribute)
+        editorPassword = EditorInfoClassifier.isPasswordEditor(attribute)
 
         // 输入 target 变化：旧编辑框的 composing 区域不再可达，复位标记。
         // 防御 stale 标记导致 endComposingInputBox 对新编辑框执行 setComposingText("")
@@ -2568,8 +2588,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // restarting=true 表示同一输入会话内的状态刷新（应用 restartInput），此时不应
         // 重置布局，否则数字/符号面板会在输入中被切回全键盘。
         if (RimeEngine.isInitialized() && !restarting) {
-            // ascii 确定性决策：默认中文（英文态不跨收起存活），密码框临时英文。
-            // 不读引擎当前值——上次会话收起时的落点不再决定本次初始状态
+            // ascii 确定性决策：关闭记忆时默认中文，开启记忆时恢复持久化状态，密码框临时英文
             val startAscii = asciiModeController.applyStartDecision(attribute)
             FileLogger.i(TAG, "onStartInput: reset keyboard, startAscii=$startAscii")
             uiState.value = uiState.value.copy(isAsciiMode = startAscii)
@@ -2585,6 +2604,22 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     "restricted=$editorRestricted, forceNumberPanel=$forceNumberPanel"
             )
             keyboardViewModel.resetKeyboard(startAscii, schemaId, forceNumberPanel)
+        } else if (!restarting && SettingsPreferences.isRememberAsciiModeEnabled(this)) {
+            val persistedAscii = SettingsPreferences.getPersistedAsciiMode(this)
+            val savedSchema = SettingsPreferences.getCurrentSchema(this)
+            val schemaAscii = if (editorPassword || persistedAscii) {
+                false
+            } else {
+                savedSchema.isNotEmpty() && SchemaManager.isAsciiDefaultSchema(this, savedSchema)
+            }
+            val pendingAscii = AsciiModePolicy.resolveStartAscii(
+                isPasswordEditor = editorPassword,
+                schemaDefaultsToAscii = schemaAscii,
+                rememberEnabled = true,
+                persistedAscii = persistedAscii,
+            )
+            uiState.value = uiState.value.copy(isAsciiMode = pendingAscii)
+            FileLogger.i(TAG, "onStartInput: engine not ready, pendingAscii=$pendingAscii")
         } else {
             val rimeAscii = if (RimeEngine.isInitialized()) rimeEngine.isAsciiMode() else "n/a"
             FileLogger.i(TAG, "onStartInput: skip keyboard reset, restarting=$restarting, rimeAscii=$rimeAscii, ui=${uiState.value.isAsciiMode}")
@@ -3068,7 +3103,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onFinishInput()
         inlineSuggestionManager?.clear()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        // 会话结束：引擎 ascii 归位默认中文，英文态不跨会话残留
+        editorPassword = false
+        // 会话结束：引擎 ascii 归位基准态（默认中文或用户记忆），临时态不跨会话残留
         asciiModeController.restoreDefaultChoice()
         clearInputState()
         clipboardEntityJob?.cancel()

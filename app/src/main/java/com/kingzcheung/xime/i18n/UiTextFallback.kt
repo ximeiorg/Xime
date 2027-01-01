@@ -583,6 +583,8 @@ internal object UiTextFallback {
         R.string.s_shurukuangshipei to "输入框适配",
         R.string.s_shuzikuangzidongshuzijianpan to "数字框自动数字键盘",
         R.string.s_jinruhaoma_yanzhengmadengshuzi_1aed9 to "进入号码、验证码等数字输入框时自动弹出数字键盘",
+        R.string.s_jizhuzhongyingwenzhuangtai to "记住中英文状态",
+        R.string.s_shouqijianpanhuoqiehuanyingyong_ascii to "收起键盘或切换应用后保持当前中英文模式",
         R.string.s_fenxiangrizhi to "分享日志",
         R.string.s_baocun to "保存",
         R.string.s_shuaxin to "刷新",

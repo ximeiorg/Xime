@@ -446,7 +446,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     internal fun toggleSchemaSwitch(sw: com.kingzcheung.xime.viewmodel.SchemaSwitchUiState) {
         service.serviceScope.launch(service.keyProcessingDispatcher) {
             if (sw.name == "ascii_mode") {
-                // 菜单中西切换 = 用户显式操作（USER_TOGGLE，会话级，不持久化）
+                // 菜单中西切换 = 用户显式操作（USER_TOGGLE，开启「记住中英文状态」时持久化）
                 service.asciiModeController.switchAscii(AsciiModeController.Reason.USER_TOGGLE)
             } else if (sw.name.isNotEmpty()) {
                 val newValue = !service.rimeEngine.getOption(sw.name)
