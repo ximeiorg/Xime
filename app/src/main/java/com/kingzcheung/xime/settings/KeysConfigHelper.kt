@@ -853,6 +853,46 @@ data class CandidateBarIconsConfig(
     }
 }
 
+/**
+ * 候选栏序号角标配置（xime.custom.yaml 顶层 `candidate_bar_badge`）。
+ * 默认关闭，仅在 custom 中配置 `show_index: true` 时显示。
+ */
+@Serializable
+data class CandidateBarBadgeConfig(
+    @SerialName("show_index")
+    val showIndex: Boolean? = null,
+)
+
+/** 候选栏主文本与注释的排布：左右（默认）、主文本在上或注释在上。 */
+enum class CandidateCommentLayout(val value: String) {
+    HORIZONTAL("horizontal"),
+
+    /** 主文本在上，注释在下。 */
+    VERTICAL("vertical"),
+
+    /** 注释在上，主文本在下。 */
+    VERTICAL_REVERSE("vertical_reverse");
+
+    companion object {
+        fun fromValue(value: String?): CandidateCommentLayout {
+            val normalized = value?.trim()?.lowercase()
+            return when (normalized) {
+                "reverse" -> VERTICAL_REVERSE
+                else -> entries.firstOrNull { it.value == normalized } ?: HORIZONTAL
+            }
+        }
+    }
+}
+
+/** 候选栏注释布局配置（xime.custom.yaml 顶层 `candidate_bar_comments.layout`）。 */
+@Serializable
+data class CandidateBarCommentsConfig(
+    @SerialName("layout")
+    val layout: String? = null,
+) {
+    fun resolvedLayout(): CandidateCommentLayout = CandidateCommentLayout.fromValue(layout)
+}
+
 @Serializable
 data class XimeConfig(
     @SerialName("xime_index")
@@ -861,6 +901,10 @@ data class XimeConfig(
     val colorSchemes: Map<String, ColorSchemeEntry>? = null,
     @SerialName("candidate_bar_icons")
     val candidateBarIcons: CandidateBarIconsConfig? = null,
+    @SerialName("candidate_bar_badge")
+    val candidateBarBadge: CandidateBarBadgeConfig? = null,
+    @SerialName("candidate_bar_comments")
+    val candidateBarComments: CandidateBarCommentsConfig? = null,
     @SerialName("style")
     val style: StyleConfig? = null,
     @SerialName("metadata")
@@ -2548,6 +2592,8 @@ object KeysConfigHelper {
             // 这样用户只需在 xime.custom.yaml 中添加自定义背景主题而不会丢失内置主题。
             colorSchemes = mergeColorSchemes(default.colorSchemes, custom.colorSchemes),
             candidateBarIcons = mergeCandidateBarIcons(default.candidateBarIcons, custom.candidateBarIcons),
+            candidateBarBadge = mergeCandidateBarBadge(default.candidateBarBadge, custom.candidateBarBadge),
+            candidateBarComments = mergeCandidateBarComments(default.candidateBarComments, custom.candidateBarComments),
             style = mergeStyle(default.style, custom.style),
             metadata = mergeMetadata(default.metadata, custom.metadata),
         )
@@ -2583,6 +2629,35 @@ object KeysConfigHelper {
         default: CandidateBarIconsConfig?,
         custom: CandidateBarIconsConfig?,
     ): CandidateBarIconsConfig? = mergeCandidateBarIcons(default, custom)
+
+    /** candidate_bar_badge 字段级合并：custom 显式写出时覆盖内置。 */
+    private fun mergeCandidateBarBadge(
+        default: CandidateBarBadgeConfig?,
+        custom: CandidateBarBadgeConfig?,
+    ): CandidateBarBadgeConfig? {
+        if (custom == null) return default
+        if (default == null) return custom
+        return CandidateBarBadgeConfig(showIndex = custom.showIndex ?: default.showIndex)
+    }
+
+    internal fun mergeCandidateBarBadgeForTest(
+        default: CandidateBarBadgeConfig?,
+        custom: CandidateBarBadgeConfig?,
+    ): CandidateBarBadgeConfig? = mergeCandidateBarBadge(default, custom)
+
+    private fun mergeCandidateBarComments(
+        default: CandidateBarCommentsConfig?,
+        custom: CandidateBarCommentsConfig?,
+    ): CandidateBarCommentsConfig? {
+        if (custom == null) return default
+        if (default == null) return custom
+        return CandidateBarCommentsConfig(layout = custom.layout ?: default.layout)
+    }
+
+    internal fun mergeCandidateBarCommentsForTest(
+        default: CandidateBarCommentsConfig?,
+        custom: CandidateBarCommentsConfig?,
+    ): CandidateBarCommentsConfig? = mergeCandidateBarComments(default, custom)
 
     /** xime_index 逐字段合并：custom 只覆盖显式写出的 base_urls（列表整段替换，`[]` 视为未配置）。 */
     private fun mergeXimeIndex(default: XimeIndexConfig?, custom: XimeIndexConfig?): XimeIndexConfig? {
@@ -2794,6 +2869,14 @@ object KeysConfigHelper {
     /** 候选栏自定义图标配置（xime.yaml 与 xime.custom.yaml 合并）。 */
     fun loadCandidateBarIconsConfig(context: Context): CandidateBarIconsConfig =
         loadMergedConfig(context).candidateBarIcons ?: CandidateBarIconsConfig()
+
+    /** 候选栏序号角标配置（默认关闭，仅 custom 配置后开启）。 */
+    fun loadCandidateBarBadgeConfig(context: Context): CandidateBarBadgeConfig =
+        loadMergedConfig(context).candidateBarBadge ?: CandidateBarBadgeConfig()
+
+    /** 候选栏注释布局配置（默认左右，可配 vertical 切换为上下）。 */
+    fun loadCandidateBarCommentsConfig(context: Context): CandidateBarCommentsConfig =
+        loadMergedConfig(context).candidateBarComments ?: CandidateBarCommentsConfig()
 
     // ── 新公开 API ──
 

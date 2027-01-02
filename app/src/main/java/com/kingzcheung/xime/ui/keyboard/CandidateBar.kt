@@ -79,6 +79,7 @@ import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.keyboard.PanelType
 import com.kingzcheung.xime.keyboard.ToolbarAction
+import com.kingzcheung.xime.settings.CandidateCommentLayout
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.ui.CLIPBOARD_CHIP_MAX_PX
@@ -141,6 +142,8 @@ fun CandidateBar(
     val horizontalPadding = 8.dp
     val context = LocalContext.current
     val candidateBarIcons = rememberCandidateBarIconsConfig()
+    val showCandidateIndexBadge = rememberShowCandidateIndexBadge()
+    val commentLayout = rememberCandidateCommentLayout()
 
     // 圆形图标按钮底色（logo / 返回 / 收起）：深色下与按键同材质——按键就是半透明白叠在
     // 键盘背景上；若仍用 surface 与 primary 混色，surface 在深色下只有 6% 亮度，混出的圆底
@@ -212,20 +215,48 @@ fun CandidateBar(
 
             hasAnyMore = s.hasMore || candidateListState.canScrollForward
             showLeftIcon = false
-            displayAssociation = remember(s.associationCandidates, taken, s.inputText, textMeasurer) {
+            displayAssociation = remember(
+                s.associationCandidates, s.comments, taken, s.inputText,
+                textMeasurer, showCandidateIndexBadge, commentLayout, showComments
+            ) {
                 if (taken.isEmpty()) {
                     s.associationCandidates.take(PredictionManager.MAX_ASSOCIATION_COUNT)
                 } else {
-                    val measureText = { text: String ->
+                    val measureText = { text: String, sizeSp: Int ->
                         textMeasurer.measure(
                             text = AnnotatedString(text),
-                            style = TextStyle(fontSize = candidateTextSize.sp)
+                            style = TextStyle(fontSize = sizeSp.sp)
                         ).size.width.toFloat()
+                    }
+                    val commentSizeSp = candidateTextSize * 11 / 19
+                    val itemWidth = { index: Int, text: String ->
+                        val mainWidth = measureText(text, candidateTextSize)
+                        if (commentLayout != CandidateCommentLayout.HORIZONTAL && showComments) {
+                            val comment = s.comments.getOrElse(index) { "" }
+                            if (comment.isNotEmpty()) {
+                                maxOf(mainWidth, measureText(comment, commentSizeSp))
+                            } else {
+                                mainWidth
+                            }
+                        } else {
+                            mainWidth
+                        }
                     }
                     val leftPx = with(density) { rowPaddingPx + 32.dp.toPx() }
                     val rowWidthPx = screenWidthPx - leftPx - rightSidePx
-                    val regularWidthPx = taken.sumOf { c ->
-                        measureText(c).toDouble() + itemPaddingPx
+                    val badgeExtraPx = if (showCandidateIndexBadge) {
+                        with(density) { 10.dp.toPx() }
+                    } else {
+                        0f
+                    }
+                    val badgeExtraTwoDigitPx = if (showCandidateIndexBadge) {
+                        with(density) { 14.dp.toPx() }
+                    } else {
+                        0f
+                    }
+                    val regularWidthPx = taken.withIndex().sumOf { (index, c) ->
+                        (itemWidth(index, c) + itemPaddingPx +
+                            if (index >= 9) badgeExtraTwoDigitPx else badgeExtraPx).toDouble()
                     }.toFloat()
                     val dividerWidthPx = with(density) { 9.dp.toPx() }
                     val availablePx = rowWidthPx - regularWidthPx - dividerWidthPx
@@ -234,7 +265,8 @@ fun CandidateBar(
                     val result = mutableListOf<String>()
                     for (c in s.associationCandidates) {
                         val w =
-                            measureText(c) + itemPaddingPx + (if (result.isEmpty()) 0f else spacingPx)
+                            measureText(c, candidateTextSize) + itemPaddingPx +
+                                (if (result.isEmpty()) 0f else spacingPx)
                         if (used + w <= availablePx) {
                             used += w
                             result.add(c)
@@ -447,6 +479,7 @@ fun CandidateBar(
                         ClipboardImageCandidateItem(
                             file = clipboardImageFileOf?.invoke(imageItem),
                             isSelected = index == 0,
+                            badgeIndex = if (showCandidateIndexBadge) index + 1 else null,
                             onClick = { callbacks.onCandidateSelect(index) },
                             onLongClick = if (callbacks.onCandidateLongPress != null) {
                                 { callbacks.onCandidateLongPress(index) }
@@ -463,6 +496,7 @@ fun CandidateBar(
                         CandidateItem(
                             text = candidate,
                             index = index,
+                            badgeIndex = if (showCandidateIndexBadge) index + 1 else null,
                             onClick = { callbacks.onCandidateSelect(index) },
                             onLongClick = if (callbacks.onCandidateLongPress != null) {
                                 { callbacks.onCandidateLongPress(index) }
@@ -481,7 +515,8 @@ fun CandidateBar(
                             selectedBackgroundColor = visuals.selectedBackgroundColor,
                             fontSize = candidateTextSize.sp,
                             candidateFontFamily = candidateFontFamily,
-                            commentFontFamily = commentFontFamily
+                            commentFontFamily = commentFontFamily,
+                            commentLayout = commentLayout
                         )
                     }
                 }
@@ -507,6 +542,7 @@ fun CandidateBar(
                     CandidateItem(
                         text = candidate,
                         index = -1,
+                        badgeIndex = null,
                         onClick = { callbacks.onAssociationSelect?.invoke(index) },
                         textColor = visuals.textColor,
                         comment = displayComments.getOrElse(index) { "" },
@@ -516,7 +552,8 @@ fun CandidateBar(
                         selectedBackgroundColor = visuals.selectedBackgroundColor,
                         fontSize = candidateTextSize.sp,
                         candidateFontFamily = candidateFontFamily,
-                        commentFontFamily = commentFontFamily
+                        commentFontFamily = commentFontFamily,
+                        commentLayout = commentLayout
                     )
                 }
             }
@@ -720,6 +757,7 @@ fun ClipboardImageCandidateItem(
     fontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
     fontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default,
     onLongClick: (() -> Unit)? = null,
+    badgeIndex: Int? = null,
 ) {
     val selectedBg = if (selectedBackgroundColor == Color.Unspecified) {
         accentColor.copy(alpha = 0.2f)
@@ -768,14 +806,61 @@ fun ClipboardImageCandidateItem(
             }
         }
         Spacer(modifier = Modifier.width(6.dp))
-        Text(
+        CandidateTextWithBadge(
             text = tr(R.string.s_tupian_2),
+            badgeIndex = badgeIndex,
             color = textColor,
             // 标注型标签：比候选文字小一档，并夹住上下限（超大字号设置下也不至于撑满芯片）
             fontSize = (fontSize.value * 0.7f).coerceIn(11f, 16f).sp,
+            fontWeight = FontWeight.Normal,
             fontFamily = fontFamily,
-            maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun CandidateTextWithBadge(
+    text: String,
+    badgeIndex: Int?,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+) {
+    val badgeText = badgeIndex?.toString()
+    val mainEndPadding = when {
+        badgeText == null -> 0.dp
+        badgeText.length >= 2 -> 14.dp
+        else -> 10.dp
+    }
+    Box {
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            fontWeight = fontWeight,
+            maxLines = 1,
+            fontFamily = fontFamily,
+            modifier = Modifier.padding(end = mainEndPadding),
+        )
+        if (badgeText != null) {
+            val badgeFontSize = (fontSize.value * 0.45f).coerceIn(8f, 11f).sp
+            Text(
+                text = badgeText,
+                color = color.copy(alpha = 0.85f),
+                fontSize = badgeFontSize,
+                lineHeight = badgeFontSize,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color.copy(alpha = 0.12f))
+                    .padding(horizontal = 2.dp, vertical = 1.dp),
+            )
+        }
     }
 }
 
@@ -796,48 +881,101 @@ fun CandidateItem(
     candidateFontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default,
     commentFontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default,
     onLongClick: (() -> Unit)? = null,
+    badgeIndex: Int? = null,
+    commentLayout: CandidateCommentLayout = CandidateCommentLayout.HORIZONTAL,
 ) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(
-                if (isSelected) {
-                    if (selectedBackgroundColor == Color.Unspecified) {
-                        accentColor.copy(alpha = 0.2f)
-                    } else {
-                        selectedBackgroundColor
-                    }
+    val containerModifier = modifier
+        .clip(RoundedCornerShape(5.dp))
+        .background(
+            if (isSelected) {
+                if (selectedBackgroundColor == Color.Unspecified) {
+                    accentColor.copy(alpha = 0.2f)
                 } else {
-                    Color.Transparent
+                    selectedBackgroundColor
                 }
-            )
-            // 候选栏在 LazyRow 内且外层还有滚动手势：用 tolerantClick 容忍轻点的小位移，
-            // 避免 ROM 手势判定吃掉点击（部分平板/高采样率屏幕会表现为“点候选没反应”）
-            .tolerantClick(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = text,
-            color = if (isSelected) selectedTextColor else textColor,
-            fontSize = fontSize,
-            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1,
-            fontFamily = candidateFontFamily
+            } else {
+                Color.Transparent
+            }
         )
-        if (comment.isNotEmpty()) {
-            Spacer(modifier = Modifier.width(3.dp))
-            Text(
-                text = comment,
-                color = if (isSelected) selectedTextColor.copy(alpha = 0.6f) else textColor.copy(alpha = 0.5f),
-                fontSize = (fontSize.value * 11f / 19f).sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                fontFamily = commentFontFamily
+        // 候选栏在 LazyRow 内且外层还有滚动手势：用 tolerantClick 容忍轻点的小位移，
+        // 避免 ROM 手势判定吃掉点击（部分平板/高采样率屏幕会表现为“点候选没反应”）
+        .tolerantClick(
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+        .padding(horizontal = 4.dp, vertical = 2.dp)
+
+    if (commentLayout != CandidateCommentLayout.HORIZONTAL) {
+        val commentFontSize = (fontSize.value * 11f / 19f).sp
+        val commentBlock: @Composable () -> Unit = {
+            if (comment.isNotEmpty()) {
+                Text(
+                    text = comment,
+                    color = if (isSelected) selectedTextColor.copy(alpha = 0.6f) else textColor.copy(alpha = 0.5f),
+                    fontSize = commentFontSize,
+                    lineHeight = commentFontSize,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    fontFamily = commentFontFamily,
+                )
+            } else {
+                Spacer(
+                    modifier = Modifier.height(
+                        with(LocalDensity.current) { commentFontSize.toDp() }
+                    )
+                )
+            }
+        }
+        val mainBlock: @Composable () -> Unit = {
+            CandidateTextWithBadge(
+                text = text,
+                badgeIndex = badgeIndex,
+                color = if (isSelected) selectedTextColor else textColor,
+                fontSize = fontSize,
+                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                fontFamily = candidateFontFamily,
+                lineHeight = (fontSize.value * 1.1f).sp,
             )
+        }
+        Column(
+            modifier = containerModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (commentLayout == CandidateCommentLayout.VERTICAL_REVERSE) {
+                commentBlock()
+                Spacer(modifier = Modifier.height(1.dp))
+                mainBlock()
+            } else {
+                mainBlock()
+                Spacer(modifier = Modifier.height(1.dp))
+                commentBlock()
+            }
+        }
+    } else {
+        Row(
+            modifier = containerModifier,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CandidateTextWithBadge(
+                text = text,
+                badgeIndex = badgeIndex,
+                color = if (isSelected) selectedTextColor else textColor,
+                fontSize = fontSize,
+                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                fontFamily = candidateFontFamily,
+            )
+            if (comment.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = comment,
+                    color = if (isSelected) selectedTextColor.copy(alpha = 0.6f) else textColor.copy(alpha = 0.5f),
+                    fontSize = (fontSize.value * 11f / 19f).sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    fontFamily = commentFontFamily
+                )
+            }
         }
     }
 }

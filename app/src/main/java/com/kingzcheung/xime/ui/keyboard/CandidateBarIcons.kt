@@ -35,6 +35,7 @@ import coil.size.Scale
 import com.kingzcheung.xime.R
 import com.kingzcheung.xime.i18n.tr
 import com.kingzcheung.xime.settings.CandidateBarIconsConfig
+import com.kingzcheung.xime.settings.CandidateCommentLayout
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import java.io.File
 
@@ -44,6 +45,26 @@ internal fun rememberCandidateBarIconsConfig(): CandidateBarIconsConfig {
     val context = LocalContext.current
     val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
     return remember(context, configVersion) { KeysConfigHelper.loadCandidateBarIconsConfig(context) }
+}
+
+/** 是否显示候选栏序号角标（默认关闭，仅 xime.custom.yaml 配置开启）。 */
+@Composable
+internal fun rememberShowCandidateIndexBadge(): Boolean {
+    val context = LocalContext.current
+    val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
+    return remember(context, configVersion) {
+        KeysConfigHelper.loadCandidateBarBadgeConfig(context).showIndex == true
+    }
+}
+
+/** 候选栏主文本与注释布局（默认左右，xime.custom.yaml 可配上下）。 */
+@Composable
+internal fun rememberCandidateCommentLayout(): CandidateCommentLayout {
+    val context = LocalContext.current
+    val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
+    return remember(context, configVersion) {
+        KeysConfigHelper.loadCandidateBarCommentsConfig(context).resolvedLayout()
+    }
 }
 
 /**
