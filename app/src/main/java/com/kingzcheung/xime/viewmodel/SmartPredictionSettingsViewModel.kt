@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.association.AssociationManager
+import com.kingzcheung.xime.association.AssociationSource
 import com.kingzcheung.xime.model.ModelManager
 import com.kingzcheung.xime.model.ModelRuntime
 import com.kingzcheung.xime.model.ModelStorage
@@ -39,6 +40,7 @@ data class SmartPredictionUiState(
     val showRepoDialog: Boolean = false,
     val tempRepo: String = "",
     val toastMessage: String? = null,
+    val associationSource: AssociationSource = AssociationSource.AUTO,
     /** 本地模型状态刷新计数：驱动模型卡片重新检查下载状态 */
     val modelStateVersion: Int = 0
 )
@@ -49,7 +51,8 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     private val _uiState = MutableStateFlow(SmartPredictionUiState(
         isEnabled = SettingsPreferences.isSmartPredictionEnabled(context),
         isInitialized = AssociationManager.isInitialized(),
-        modelRepo = SettingsPreferences.getPredictionModelRepo(context)
+        modelRepo = SettingsPreferences.getPredictionModelRepo(context),
+        associationSource = SettingsPreferences.getAssociationSource(context)
     ))
     val uiState: StateFlow<SmartPredictionUiState> = _uiState.asStateFlow()
     
@@ -93,7 +96,8 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     }
     
     private fun validateModelState() {
-        if (_uiState.value.isEnabled && !_uiState.value.hasModel) {
+        val state = _uiState.value
+        if (state.isEnabled && !state.hasModel && state.associationSource == AssociationSource.MODEL) {
             _uiState.update { it.copy(isEnabled = false) }
             SettingsPreferences.setSmartPredictionEnabled(context, false)
             _uiState.update { it.copy(toastMessage = tr(R.string.s_moxingwenjianbucunzai_yizidong_00a8e)) }
@@ -101,7 +105,8 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     }
     
     fun setEnabled(enabled: Boolean) {
-        if (enabled && !_uiState.value.hasModel) {
+        val state = _uiState.value
+        if (enabled && state.associationSource == AssociationSource.MODEL && !state.hasModel) {
             _uiState.update { it.copy(toastMessage = tr(R.string.s_qingxianxiazaimoxingwenjian)) }
             return
         }
@@ -109,14 +114,47 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
         SettingsPreferences.setSmartPredictionEnabled(context, enabled)
         _uiState.update { it.copy(isEnabled = enabled) }
         
-        if (enabled && !_uiState.value.isInitialized && _uiState.value.hasModel) {
+        if (enabled && !_uiState.value.isInitialized) {
             loadModel()
-            if (_uiState.value.isInitialized) {
-                ModelRuntime.keepWarm("predictive_text")
+        } else if (enabled) {
+            viewModelScope.launch(Dispatchers.IO) {
+                AssociationManager.onSessionStart(context)
             }
-        } else if (!enabled && _uiState.value.isInitialized) {
+        } else if (_uiState.value.isInitialized) {
             ModelRuntime.releaseWarm("predictive_text")
             releaseModel()
+        }
+    }
+
+    fun setAssociationSource(source: AssociationSource) {
+        val state = _uiState.value
+        if (state.associationSource == source) return
+        SettingsPreferences.setAssociationSource(context, source)
+        _uiState.update { it.copy(associationSource = source) }
+
+        if (source == AssociationSource.MODEL && !state.hasModel) {
+            if (state.isEnabled) {
+                validateModelState()
+                releaseModel()
+            } else {
+                _uiState.update { it.copy(toastMessage = tr(R.string.s_qingxianxiazaimoxingwenjian)) }
+            }
+            return
+        }
+        if (state.isEnabled) {
+            viewModelScope.launch {
+                _uiState.update { it.copy(isLoading = true) }
+                val success = withContext(Dispatchers.IO) {
+                    val ok = AssociationManager.initialize(context)
+                    if (ok) AssociationManager.onSessionStart(context)
+                    ok
+                }
+                _uiState.update { it.copy(isInitialized = success, isLoading = false) }
+                if (!success) {
+                    validateModelState()
+                    _uiState.update { it.copy(toastMessage = tr(R.string.s_moxingjiazaishibai_qingjiancha_f290f)) }
+                }
+            }
         }
     }
     
@@ -125,7 +163,9 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
             _uiState.update { it.copy(isLoading = true) }
             
             val success = withContext(Dispatchers.IO) {
-                AssociationManager.initialize(context)
+                val ok = AssociationManager.initialize(context)
+                if (ok) AssociationManager.onSessionStart(context)
+                ok
             }
             
             _uiState.update { it.copy(
@@ -133,7 +173,11 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
                 isLoading = false
             )}
             
-            if (!success) {
+            if (success) {
+                if (_uiState.value.associationSource.usesModel) {
+                    ModelRuntime.keepWarm("predictive_text")
+                }
+            } else {
                 _uiState.update { it.copy(toastMessage = tr(R.string.s_moxingjiazaishibai_qingjiancha_f290f)) }
             }
         }
@@ -230,12 +274,13 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
                     toastMessage = tr(R.string.s_moxingxiazaichenggong)
                 )}
                 
-                if (_uiState.value.isInitialized) {
-                    releaseModel()
-                }
-                
-                if (_uiState.value.isEnabled) {
-                    loadModel()
+                if (_uiState.value.associationSource.usesModel) {
+                    if (_uiState.value.isInitialized) {
+                        releaseModel()
+                    }
+                    if (_uiState.value.isEnabled) {
+                        loadModel()
+                    }
                 }
             } catch (e: Exception) {
                 _uiState.update { it.copy(
@@ -259,20 +304,32 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
         val modelFile = modelDir.resolve(ModelStorage.PREDICTION_MODEL_FILE)
         vocabFile.delete()
         modelFile.delete()
-        
-        SettingsPreferences.setSmartPredictionEnabled(context, false)
-        
+
+        val keepRunning = _uiState.value.associationSource.usesLocal && _uiState.value.isEnabled
+        if (!keepRunning) {
+            SettingsPreferences.setSmartPredictionEnabled(context, false)
+        }
+
         viewModelScope.launch {
-            if (_uiState.value.isInitialized) {
-                withContext(Dispatchers.IO) {
+            val stillInitialized = withContext(Dispatchers.IO) {
+                if (!keepRunning) {
+                    if (_uiState.value.isInitialized || AssociationManager.isInitialized()) {
+                        AssociationManager.release()
+                    }
+                    false
+                } else {
+                    // 模型被删后 auto 模式回退本地词库，local 模式本身不依赖模型
                     AssociationManager.release()
+                    val ok = AssociationManager.initialize(context)
+                    if (ok) AssociationManager.onSessionStart(context)
+                    ok
                 }
             }
-            
+
             _uiState.update { it.copy(
                 hasModel = false,
-                isEnabled = false,
-                isInitialized = false,
+                isEnabled = keepRunning,
+                isInitialized = stillInitialized,
                 modelStateVersion = it.modelStateVersion + 1,
                 toastMessage = tr(R.string.s_moxingyishanchu)
             )}

@@ -6,6 +6,8 @@ import com.kingzcheung.xime.i18n.tr
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kingzcheung.xime.association.AssociationSource
 import com.kingzcheung.xime.model.ModelCategory
 import com.kingzcheung.xime.model.ModelManager
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -170,87 +174,99 @@ fun SmartPredictionSettingsContent(
                         }
                     }
 
-                    if (!uiState.hasModel) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = tr(R.string.s_weijiancedaomoxingwenjian_qing_6a5a6),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
                 })
             }
 
-            if (uiState.isEnabled) {
-                item {
-                    var spaceCommitEnabled by remember {
-                        mutableStateOf(SettingsPreferences.isSpaceCommitAssociationEnabled(context))
-                    }
-                    var singleMode by remember {
-                        mutableStateOf(SettingsPreferences.isSingleAssociationMode(context))
-                    }
-                    SettingsSection(title = tr(R.string.s_lianxiangxingwei), content = {
-                        SettingsToggleItem(
-                            icon = Icons.Default.AutoAwesome,
-                            title = tr(R.string.s_konggeshangpinglianxianghouxuan),
-                            subtitle = tr(R.string.s_youlianxianghouxuanshi_ankongg_00102),
-                            checked = spaceCommitEnabled,
-                            onCheckedChange = {
-                                spaceCommitEnabled = it
-                                SettingsPreferences.setSpaceCommitAssociationEnabled(context, it)
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        AssociationModeRow(
-                            title = tr(R.string.s_lianxulianxiang),
-                            subtitle = tr(R.string.s_lianxiangcishangpinghoujixutui_d319f),
-                            isSelected = !singleMode,
-                            onClick = {
-                                singleMode = false
-                                SettingsPreferences.setAssociationSingleMode(context, false)
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        AssociationModeRow(
-                            title = tr(R.string.s_dancilianxiang),
-                            subtitle = tr(R.string.s_lianxiangcishangpingyicihoutin_29aac),
-                            isSelected = singleMode,
-                            onClick = {
-                                singleMode = true
-                                SettingsPreferences.setAssociationSingleMode(context, true)
-                            }
-                        )
-                    })
+            item {
+                var spaceCommitEnabled by remember {
+                    mutableStateOf(SettingsPreferences.isSpaceCommitAssociationEnabled(context))
                 }
+                var singleMode by remember {
+                    mutableStateOf(SettingsPreferences.isSingleAssociationMode(context))
+                }
+                SettingsSection(title = tr(R.string.s_lianxiangxingwei), content = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = tr(R.string.s_lianxianglaiyuan),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            AssociationSourceSelector(
+                                selected = uiState.associationSource,
+                                onSelect = { viewModel.setAssociationSource(it) },
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val missingModel = uiState.associationSource == AssociationSource.MODEL &&
+                                !uiState.hasModel
+                            val descriptionRes = when {
+                                missingModel -> R.string.s_ai_moxing_weixiazai_tishi
+                                uiState.associationSource == AssociationSource.LOCAL ->
+                                    R.string.s_lianxianglaiyuan_bendi_miaoshu
+                                uiState.associationSource == AssociationSource.MODEL ->
+                                    R.string.s_lianxianglaiyuan_moxing_miaoshu
+                                else -> R.string.s_lianxianglaiyuan_auto_miaoshu
+                            }
+                            Text(
+                                text = tr(descriptionRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (missingModel) MaterialTheme.colorScheme.error
+                                else settingsSecondaryColor()
+                            )
+                        }
+                        if (uiState.isEnabled) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            SettingsToggleItem(
+                                icon = Icons.Default.AutoAwesome,
+                                title = tr(R.string.s_konggeshangpinglianxianghouxuan),
+                                subtitle = tr(R.string.s_youlianxianghouxuanshi_ankongg_00102),
+                                checked = spaceCommitEnabled,
+                                onCheckedChange = {
+                                    spaceCommitEnabled = it
+                                    SettingsPreferences.setSpaceCommitAssociationEnabled(context, it)
+                                }
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            AssociationModeRow(
+                                title = tr(R.string.s_lianxulianxiang),
+                                subtitle = tr(R.string.s_lianxiangcishangpinghoujixutui_d319f),
+                                isSelected = !singleMode,
+                                onClick = {
+                                    singleMode = false
+                                    SettingsPreferences.setAssociationSingleMode(context, false)
+                                }
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            AssociationModeRow(
+                                title = tr(R.string.s_dancilianxiang),
+                                subtitle = tr(R.string.s_lianxiangcishangpingyicihoutin_29aac),
+                                isSelected = singleMode,
+                                onClick = {
+                                    singleMode = true
+                                    SettingsPreferences.setAssociationSingleMode(context, true)
+                                }
+                            )
+                        }
+                    })
             }
 
-            if (predictionModels.isNotEmpty()) {
+            if (predictionModels.isNotEmpty() && uiState.associationSource != AssociationSource.LOCAL) {
                 item {
                     SettingsSection(title = tr(R.string.s_xuanzemoxing), content = {
                         predictionModels.forEach { model ->
@@ -352,6 +368,61 @@ fun SmartPredictionSettingsContent(
                         showArrow = true
                     )
                 })
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssociationSourceSelector(
+    selected: AssociationSource,
+    onSelect: (AssociationSource) -> Unit,
+) {
+    val options = listOf(
+        AssociationSource.AUTO to tr(R.string.s_zidong),
+        AssociationSource.LOCAL to tr(R.string.s_bendiciku),
+        AssociationSource.MODEL to tr(R.string.s_ai_moxing),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            options.forEach { (source, label) ->
+                val isSelected = source == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            onClick = { if (!isSelected) onSelect(source) },
+                            role = Role.RadioButton,
+                        )
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

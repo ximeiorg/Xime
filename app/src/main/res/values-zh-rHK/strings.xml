@@ -940,7 +940,7 @@
     <string name="s_guanlibendixiazaidezhinengmoxing">管理本地下載的智能模型</string>
     <string name="s_zhineng">智能</string>
     <string name="s_zhinenglianxiang">智能聯想</string>
-    <string name="s_jiyu_ai_moxingdezhinenglianxia_5cce9">基於 AI 模型的智能聯想詞預測</string>
+    <string name="s_jiyu_ai_moxingdezhinenglianxia_5cce9">基於本地詞庫與 AI 模型的聯想詞預測</string>
     <string name="s_zhinengjiucuo_shiyanxing">智能糾錯（實驗性）</string>
     <string name="s_ancuoxianglinjianshigeichujiuz_834ec">鄰鍵誤觸時由模型打分糾錯</string>
     <string name="s_zaixian_asr_fuwu_xuanzhuangyuy_74a1a">在線 ASR 服務（需安裝語音辨識插件）</string>
@@ -1001,6 +1001,13 @@
     <string name="s_qiyongzhinenglianxiang">啟用智能聯想</string>
     <string name="s_weijiancedaomoxingwenjian_qing_6a5a6">未檢測到模型檔案，請先下載模型</string>
     <string name="s_lianxiangxingwei">聯想行為</string>
+    <string name="s_lianxianglaiyuan">聯想來源</string>
+    <string name="s_bendiciku">本地詞庫</string>
+    <string name="s_ai_moxing">AI 模型</string>
+    <string name="s_lianxianglaiyuan_auto_miaoshu">模型可用時結合模型與本地詞庫，不可用時自動回退本地詞庫</string>
+    <string name="s_lianxianglaiyuan_bendi_miaoshu">僅使用本地詞庫與已上屏內容，不加載 AI 模型</string>
+    <string name="s_lianxianglaiyuan_moxing_miaoshu">僅使用 AI 模型與用戶學習數據</string>
+    <string name="s_ai_moxing_weixiazai_tishi">尚未下載 AI 模型，請先在下方模型卡片下載</string>
     <string name="s_konggeshangpinglianxianghouxuan">空格上屏聯想候選</string>
     <string name="s_youlianxianghouxuanshi_ankongg_00102">有聯想候選時，按空格鍵直接上屏第一個聯想詞</string>
     <string name="s_lianxulianxiang">連續聯想</string>

@@ -112,6 +112,13 @@ class PredictionManager(
         }
     }
     
+    fun onSessionStart() {
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching { AssociationManager.onSessionStart(context) }
+                .onFailure { FileLogger.w(TAG, "Session warmup failed: ${it.message}", it) }
+        }
+    }
+
     fun getPrediction(contextText: String) {
         // 单次联想：消费抑制标志——联想上屏引发的本轮推理不执行，回调空结果清空候选栏
         if (suppressNextPrediction) {

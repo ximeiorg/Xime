@@ -3,6 +3,7 @@ package com.kingzcheung.xime.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
+import com.kingzcheung.xime.association.AssociationSource
 import com.kingzcheung.xime.clipboard.ClipboardImageStore
 import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 
@@ -49,6 +50,7 @@ object SettingsPreferences {
     private const val KEY_PREDICTION_SELECTED_MODEL = "prediction_selected_model"
     private const val KEY_SPACE_COMMIT_ASSOCIATION = "space_commit_association"
     private const val KEY_ASSOCIATION_SINGLE_MODE = "association_single_mode"
+    const val KEY_ASSOCIATION_SOURCE = "association_source"
     
     const val KEY_STT_ENABLED = "stt_enabled"
     const val KEY_STT_ONLINE_PLUGIN_ID = "stt_online_plugin_id"
@@ -534,6 +536,13 @@ object SettingsPreferences {
 
     fun setAssociationSingleMode(context: Context, single: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_ASSOCIATION_SINGLE_MODE, single).apply()
+    }
+
+    fun getAssociationSource(context: Context): AssociationSource =
+        AssociationSource.fromWire(getPrefs(context).getString(KEY_ASSOCIATION_SOURCE, null))
+
+    fun setAssociationSource(context: Context, source: AssociationSource) {
+        getPrefs(context).edit().putString(KEY_ASSOCIATION_SOURCE, source.wire).apply()
     }
     
     fun isSttEnabled(context: Context): Boolean {

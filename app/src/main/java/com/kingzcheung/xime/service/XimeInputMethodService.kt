@@ -651,7 +651,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         Thread { AsrBackendFactory.warmup(this@XimeInputMethodService) }.start()
                     }
                 }
-                SettingsPreferences.KEY_SMART_PREDICTION_ENABLED -> onPredictionSettingChanged()
+                SettingsPreferences.KEY_SMART_PREDICTION_ENABLED,
+                SettingsPreferences.KEY_ASSOCIATION_SOURCE -> onPredictionSettingChanged()
                 SettingsPreferences.KEY_CLIPBOARD_SYNC_ENABLED -> updateClipboardSync()
                 SettingsPreferences.KEY_CLIPBOARD_SYNC_PLUGIN_ID -> {
                     stopClipboardSync()
@@ -679,12 +680,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         prefs.registerOnSharedPreferenceChangeListener(sharedPrefsListener)
     }
 
-    /** 设置驱动：智能联想开启时加载联想模型，关闭时卸载。 */
+    /** 设置驱动：智能联想开启时按来源加载模型/本地词库，关闭时卸载。 */
     private fun onPredictionSettingChanged() {
         val enabled = SettingsPreferences.isSmartPredictionEnabled(this)
         if (enabled) {
             serviceScope.launch(Dispatchers.IO) {
-                com.kingzcheung.xime.association.AssociationManager.initialize(this@XimeInputMethodService)
+                val ok = com.kingzcheung.xime.association.AssociationManager.initialize(this@XimeInputMethodService)
+                if (ok) {
+                    com.kingzcheung.xime.association.AssociationManager.onSessionStart(this@XimeInputMethodService)
+                }
             }
         } else {
             com.kingzcheung.xime.association.AssociationManager.release()
@@ -2562,6 +2566,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             isInputSessionRestarting = restarting,
             isSttEnabled = SettingsPreferences.isSttEnabled(this@XimeInputMethodService),
         )
+        predictionManager.onSessionStart()
 
         // 重置键盘布局到初始状态，避免切换应用后仍残留之前的布局（如英文、数字、符号）。
         // 必须携带当前 schemaId，否则 T9/笔画等专用布局会被错误重置为默认全键盘。
