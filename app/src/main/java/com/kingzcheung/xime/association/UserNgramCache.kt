@@ -84,11 +84,7 @@ class UserNgramCache(private val context: Context) {
         }
     }
 
-    private fun tokenize(text: String): List<String> {
-        val punctuation = setOf('，', '。', '！', '？', '、', '；', '：', '"', '"', '\'', '\'', ' ', '\n', '\t')
-        return text.filter { it.isLetterOrDigit() || it in punctuation }
-            .map { it.toString() }
-    }
+    private fun tokenize(text: String): List<String> = tokenizeNgramText(text)
 
     fun getBigramScore(word1: String, word2: String): Float =
         bigramTrie.getFrequency(listOf(word1, word2))
@@ -109,6 +105,17 @@ class UserNgramCache(private val context: Context) {
         }
         return maxOf(bigramScore, trigramScore)
     }
+
+    /**
+     * 候选打分：支持单字续写、首字关联词与多字候选逐字条件频次平均，结果在 [0,1]。
+     */
+    fun getCandidateScore(context: String, candidate: String): Float =
+        computeCandidateScore(
+            context,
+            candidate,
+            bigramScore = { a, b -> getBigramScore(a, b) },
+            trigramScore = { a, b, c -> getTrigramScore(a, b, c) },
+        )
 
     fun getUserCandidates(context: String, topK: Int = 5): List<Pair<String, Float>> {
         val tokens = tokenize(context)
@@ -254,4 +261,50 @@ class UserNgramCache(private val context: Context) {
             )
         }
     }
+}
+
+internal fun tokenizeNgramText(text: String): List<String> {
+    val punctuation = setOf('，', '。', '！', '？', '、', '；', '：', '"', '"', '\'', '\'', ' ', '\n', '\t')
+    return text.filter { it.isLetterOrDigit() || it in punctuation }
+        .map { it.toString() }
+}
+
+/**
+ * 候选分：单字续写查 [中, 国] / [前, 中, 国]；首字关联词（中 -> 中国）去掉首字后
+ * 按「国」继续查；多字候选按逐字条件频次取平均，结果限制在 [0,1]。
+ */
+internal fun computeCandidateScore(
+    context: String,
+    candidate: String,
+    bigramScore: (String, String) -> Float,
+    trigramScore: (String, String, String) -> Float,
+): Float {
+    val ctxTokens = tokenizeNgramText(context)
+    val candTokens = tokenizeNgramText(candidate)
+    if (ctxTokens.isEmpty() || candTokens.isEmpty()) return 0f
+
+    val last = ctxTokens.last()
+    val prev = ctxTokens.getOrNull(ctxTokens.size - 2)
+    val startIndex = if (candTokens.size >= 2 && candTokens[0] == last) 1 else 0
+    val remaining = candTokens.subList(startIndex, candTokens.size)
+    if (remaining.isEmpty()) return 0f
+
+    fun continuation(prevToken: String?, currentToken: String, next: String): Float {
+        val bigram = bigramScore(currentToken, next)
+        val trigram = if (prevToken != null) trigramScore(prevToken, currentToken, next) else 0f
+        return maxOf(bigram, trigram).coerceIn(0f, 1f)
+    }
+
+    if (remaining.size == 1) {
+        return continuation(prev, last, remaining[0])
+    }
+    var sum = 0f
+    var prevPrev = prev
+    var current = last
+    for (ch in remaining) {
+        sum += continuation(prevPrev, current, ch)
+        prevPrev = current
+        current = ch
+    }
+    return (sum / remaining.size).coerceIn(0f, 1f)
 }

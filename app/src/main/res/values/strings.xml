@@ -950,7 +950,7 @@
     <string name="s_guanlibendixiazaidezhinengmoxing">管理本地下载的智能模型</string>
     <string name="s_zhineng">智能</string>
     <string name="s_zhinenglianxiang">智能联想</string>
-    <string name="s_jiyu_ai_moxingdezhinenglianxia_5cce9">基于 AI 模型的智能联想词预测</string>
+    <string name="s_jiyu_ai_moxingdezhinenglianxia_5cce9">基于本地词库与 AI 模型的联想词预测</string>
     <string name="s_zhinengjiucuo_shiyanxing">智能纠错（实验性）</string>
     <string name="s_ancuoxianglinjianshigeichujiuz_834ec">邻键误触时由模型打分纠错</string>
     <string name="s_zaixian_asr_fuwu_xuanzhuangyuy_74a1a">在线 ASR 服务（需安装语音识别插件）</string>
@@ -1011,6 +1011,13 @@
     <string name="s_qiyongzhinenglianxiang">启用智能联想</string>
     <string name="s_weijiancedaomoxingwenjian_qing_6a5a6">未检测到模型文件，请先下载模型</string>
     <string name="s_lianxiangxingwei">联想行为</string>
+    <string name="s_lianxianglaiyuan">联想来源</string>
+    <string name="s_bendiciku">本地词库</string>
+    <string name="s_ai_moxing">AI 模型</string>
+    <string name="s_lianxianglaiyuan_auto_miaoshu">模型可用时结合模型与本地词库，不可用时自动回退本地词库</string>
+    <string name="s_lianxianglaiyuan_bendi_miaoshu">仅使用本地词库与已上屏内容，不加载 AI 模型</string>
+    <string name="s_lianxianglaiyuan_moxing_miaoshu">仅使用 AI 模型与用户学习数据</string>
+    <string name="s_ai_moxing_weixiazai_tishi">尚未下载 AI 模型，请先在下方模型卡片下载</string>
     <string name="s_konggeshangpinglianxianghouxuan">空格上屏联想候选</string>
     <string name="s_youlianxianghouxuanshi_ankongg_00102">有联想候选时，按空格键直接上屏第一个联想词</string>
     <string name="s_lianxulianxiang">连续联想</string>

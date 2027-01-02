@@ -1,74 +1,111 @@
 package com.kingzcheung.xime.association
 
 import com.kingzcheung.xime.R
-
 import com.kingzcheung.xime.i18n.tr
 
 import android.content.Context
 import android.util.Log
 import com.kingzcheung.xime.model.ModelRuntime
+import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
+import kotlinx.coroutines.withContext
 
 object AssociationManager {
     private const val TAG = "AssociationManager"
-    
+    private const val MODEL_ID = "predictive_text"
+
     @Volatile
     private var isInitialized = false
+    @Volatile
+    private var modelWasLoaded = false
     private val mutex = Mutex()
-    
-    private lateinit var fusionEngine: NgramFusionEngine
-    private var context: Context? = null
-    
-    suspend fun initialize(ctx: Context): Boolean = withContext(Dispatchers.IO) {
-        context = ctx
-        if (isInitialized) {
-            FileLogger.d(TAG, "Already initialized")
-            return@withContext true
-        }
-        
-        mutex.withLock {
-            if (isInitialized) {
-                FileLogger.d(TAG, "Already initialized (in lock)")
-                return@withContext true
-            }
-            
-            try {
-                fusionEngine = NgramFusionEngine(ctx)
-                
-                ModelRuntime.register(
-                    id = "predictive_text",
-                    loader = { AssociationEngine.initialize(ctx) },
-                    releaser = { AssociationEngine.release() },
-                    label = tr(R.string.s_zhinenglianxiangmoxing)
-                )
-                val modelLoaded = ModelRuntime.load("predictive_text")
-                FileLogger.i(TAG, "ModelRuntime.load(predictive_text) result: $modelLoaded")
 
-                if (modelLoaded) {
-                    ModelRuntime.keepWarm("predictive_text")
+    private var fusionEngine: NgramFusionEngine? = null
+    private var context: Context? = null
+
+    suspend fun initialize(ctx: Context): Boolean = withContext(Dispatchers.IO) {
+        val appCtx = ctx.applicationContext ?: ctx
+        context = appCtx
+        val source = SettingsPreferences.getAssociationSource(appCtx)
+        mutex.withLock {
+            val engine = fusionEngine ?: NgramFusionEngine(appCtx).also { fusionEngine = it }
+            val cacheInit = engine.initialize()
+
+            if (source.usesModel) {
+                if (!AssociationEngine.isInitialized()) {
+                    ensureModelLoaded(appCtx)
+                } else {
+                    modelWasLoaded = true
+                }
+                if (AssociationEngine.isInitialized()) {
+                    ModelRuntime.keepWarm(MODEL_ID)
                     AssociationEngine.startWarmup()
                 }
-
-                val cacheInit = fusionEngine.initialize()
-                FileLogger.i(TAG, "NgramFusionEngine init result: $cacheInit")
-                
-                isInitialized = modelLoaded
-                
-                FileLogger.i(TAG, "AssociationManager initialized: model=$modelLoaded, cache=$cacheInit")
-                isInitialized
-                
-            } catch (e: Exception) {
-                FileLogger.e(TAG, "Failed to initialize AssociationManager: ${e.message}", e)
-                false
+            } else if (modelWasLoaded || AssociationEngine.isInitialized() ||
+                ModelRuntime.isLoaded(MODEL_ID)
+            ) {
+                releaseModelResources()
             }
+
+            isInitialized = when (source) {
+                AssociationSource.LOCAL, AssociationSource.AUTO -> true
+                AssociationSource.MODEL -> AssociationEngine.isInitialized()
+            }
+            FileLogger.i(
+                TAG,
+                "initialized: source=${source.wire}, model=${AssociationEngine.isInitialized()}, " +
+                    "cache=$cacheInit, ready=$isInitialized"
+            )
+            isInitialized
         }
     }
-    
+
+    private suspend fun ensureModelLoaded(ctx: Context): Boolean {
+        if (AssociationEngine.isInitialized()) {
+            modelWasLoaded = true
+            return true
+        }
+        ModelRuntime.register(
+            id = MODEL_ID,
+            loader = { AssociationEngine.initialize(ctx) },
+            releaser = { AssociationEngine.release() },
+            label = tr(R.string.s_zhinenglianxiangmoxing)
+        )
+        val loaded = ModelRuntime.load(MODEL_ID)
+        if (loaded) {
+            modelWasLoaded = true
+            ModelRuntime.keepWarm(MODEL_ID)
+            AssociationEngine.startWarmup()
+        }
+        FileLogger.i(TAG, "ModelRuntime.load($MODEL_ID) result: $loaded")
+        return loaded
+    }
+
+    private fun releaseModelResources() {
+        ModelRuntime.releaseWarm(MODEL_ID)
+        runCatching { ModelRuntime.unload(MODEL_ID) }
+        if (AssociationEngine.isInitialized()) {
+            runCatching { AssociationEngine.release() }
+        }
+        modelWasLoaded = false
+    }
+
+    /** 会话开始/设置变更：预建本地索引并按需刷新 userdb（不可在打字路径调用）。 */
+    suspend fun onSessionStart(ctx: Context) = withContext(Dispatchers.IO) {
+        val appCtx = ctx.applicationContext ?: ctx
+        context = appCtx
+        if (!SettingsPreferences.isSmartPredictionEnabled(appCtx)) return@withContext
+        val source = SettingsPreferences.getAssociationSource(appCtx)
+        if (!source.usesLocal) return@withContext
+        val schemaId = SettingsPreferences.getCurrentSchema(appCtx)
+        LocalLexiconAssociation.onSessionStart(appCtx, schemaId)
+    }
+
     suspend fun predict(contextText: String, topK: Int = 20): List<AssociationCandidate> = withContext(Dispatchers.Default) {
         if (!isInitialized) {
             val ctx = context
@@ -85,58 +122,75 @@ object AssociationManager {
                 return@withContext emptyList()
             }
         }
-        
-        // :inference 进程被系统回收（空闲回收是设计内行为，同 AsrInferenceService 的
-        // 空闲释放）后，AssociationEngine 检测到失联会重置自身状态，而本类的
-        // isInitialized 仍为 true。必须在这里检测引擎状态并按需重载（重新 bind +
-        // loadModel），否则所有预测入口都会被本方法上方的 isInitialized 守卫放行、
-        // 撞上引擎的 "Engine not initialized" 空转，联想永远失效。
-        if (!AssociationEngine.isInitialized()) {
-            val reloaded = ModelRuntime.load("predictive_text")
-            if (!reloaded) {
-                FileLogger.e(TAG, "Reload predictive_text failed after service reclaim")
-                return@withContext emptyList()
-            }
-        }
 
+        val appCtx = context ?: return@withContext emptyList()
+        val source = SettingsPreferences.getAssociationSource(appCtx)
         try {
-            val modelCandidates = AssociationEngine.predict(contextText, topK * 2)
-            
-            if (modelCandidates.isEmpty()) {
-                return@withContext emptyList()
+            val (modelCandidates, localCandidates) = coroutineScope {
+                val modelDeferred = if (source.usesModel) {
+                    async {
+                        if (!AssociationEngine.isInitialized() && modelWasLoaded) {
+                            withContext(Dispatchers.IO) { ensureModelLoaded(appCtx) }
+                        }
+                        if (AssociationEngine.isInitialized()) {
+                            AssociationEngine.predict(contextText, topK * 2)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                } else {
+                    null
+                }
+                val localDeferred = if (source.usesLocal) {
+                    async {
+                        val schemaId = SettingsPreferences.getCurrentSchema(appCtx)
+                        LocalLexiconAssociation.lookup(appCtx, schemaId, contextText, topK)
+                    }
+                } else {
+                    null
+                }
+                (modelDeferred?.await() ?: emptyList()) to (localDeferred?.await() ?: emptyList())
             }
-            
-            val fusedCandidates = fusionEngine.fuseCandidates(modelCandidates, contextText)
-            
-            fusedCandidates.take(topK)
-            
+
+            val engine = fusionEngine
+            if (engine != null) {
+                engine.fuseCandidates(modelCandidates, contextText, topK, localCandidates)
+            } else {
+                (modelCandidates + localCandidates)
+                    .sortedWith(
+                        compareByDescending<AssociationCandidate> { it.score }
+                            .thenBy { it.text }
+                    )
+                    .take(topK)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Prediction failed", e)
             emptyList()
         }
     }
-    
+
     fun recordInput(text: String) {
         if (!isInitialized) return
-        fusionEngine.recordUserInput(text)
+        fusionEngine?.recordUserInput(text)
+        val ctx = context
+        if (ctx != null && SettingsPreferences.getAssociationSource(ctx).usesLocal) {
+            LocalLexiconAssociation.recordCommittedWord(text)
+        }
     }
-    
+
     suspend fun saveUserData() {
         if (!isInitialized) return
-        fusionEngine.saveCache()
+        fusionEngine?.saveCache()
     }
-    
-    fun getCacheSize(): Int {
-        return if (isInitialized) fusionEngine.getCacheSize() else 0
-    }
-    
+
+    fun getCacheSize(): Int = fusionEngine?.getCacheSize() ?: 0
+
     fun isInitialized(): Boolean = isInitialized
-    
+
     fun release() {
-        if (isInitialized) {
-            ModelRuntime.unload("predictive_text")
-            isInitialized = false
-            context = null
-        }
+        releaseModelResources()
+        isInitialized = false
+        context = null
+        LocalLexiconAssociation.release()
     }
 }
