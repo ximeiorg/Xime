@@ -47,6 +47,18 @@ style:
 #   toolbar_icons_dark:                          # 暗色工具栏图标（可选，按 id 覆盖）
 #     emoji: "themes/christmas/icons/emoji_dark.png"
 
+# ── 候选栏序号角标（可选，默认关闭；写在 xime.custom.yaml 顶层）──
+# 开启后在每个候选主文本右上角显示 1、2、3… 序号：
+# candidate_bar_badge:
+#   show_index: true
+
+# ── 候选栏注释布局（可选，默认左右；写在 xime.custom.yaml 顶层）──
+# layout: horizontal（默认，主文本右侧注释）
+#         vertical（主文本在上、注释在下）
+#         vertical_reverse（注释在上、主文本在下；也可写 reverse）
+# candidate_bar_comments:
+#   layout: vertical
+
 # ── 邻键误触纠错 ──
 # schemas 声明启用纠错的方案（schema_id），未声明的方案不参与纠错（按键/候选零影响）。
 # 语言侧证据（词频/词条）永远用方案自己的词典：五笔查五笔词典、拼音查拼音词典，
