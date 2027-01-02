@@ -102,6 +102,32 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_AUTO_NUMBER_KEYBOARD, enabled).apply()
     }
 
+    private const val KEY_REMEMBER_ASCII_MODE = "remember_ascii_mode"
+    private const val KEY_PERSISTED_ASCII_MODE = "persisted_ascii_mode"
+
+    /** 是否跨应用/收起键盘记住中英文状态，默认关闭。 */
+    fun isRememberAsciiModeEnabled(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_REMEMBER_ASCII_MODE, false)
+    }
+
+    fun setRememberAsciiModeEnabled(context: Context, enabled: Boolean) {
+        val editor = getPrefs(context).edit().putBoolean(KEY_REMEMBER_ASCII_MODE, enabled)
+        if (!enabled) {
+            // 关闭时清除历史记忆，避免日后重新开启时复活旧英文态
+            editor.putBoolean(KEY_PERSISTED_ASCII_MODE, false)
+        }
+        editor.apply()
+    }
+
+    /** 持久化的中英文状态（仅在 [isRememberAsciiModeEnabled] 开启时生效）。 */
+    fun getPersistedAsciiMode(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_PERSISTED_ASCII_MODE, false)
+    }
+
+    fun setPersistedAsciiMode(context: Context, asciiMode: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_PERSISTED_ASCII_MODE, asciiMode).apply()
+    }
+
     fun isHardwareKeyboardDetectionEnabled(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_HARDWARE_KEYBOARD_DETECTION_ENABLED, true)
 

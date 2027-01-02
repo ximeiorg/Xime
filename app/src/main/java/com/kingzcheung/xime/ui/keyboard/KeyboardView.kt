@@ -176,7 +176,7 @@ fun KeyboardView(
         // 不清 ascii 记忆——否则"主键盘=中文"的记忆丢失，退出符号/数字面板时
         // targetFor(MAIN) 会 fallback 到引擎的面板态（面板首入默认英文），主键盘被误留英文。
         if (!state.isInputSessionRestarting) {
-            viewModel.asciiStateMachine.reset()
+            viewModel.asciiStateMachine.reset(defaultMainAscii = state.isAsciiMode)
         }
         viewModel.dispatch(
             KeyboardDispatchAction.InputSessionStarted(state.isAsciiMode, state.currentSchemaId)

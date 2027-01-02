@@ -849,8 +849,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      *
      * 乐观更新：立即按目标模式切换 UI（主键盘布局/面板字符），不等引擎异步切换，
      * 消除"进入面板/切键盘后才闪变"的可见延迟（引擎切换完成后权威同步，一致则无感）。
-     * [persist] 仅决定日志溯源原因（USER_TOGGLE / PANEL_SYNC）；ascii 为会话级
-     * 状态，两种来源均不写 user.yaml，收起键盘后回到默认中文。
+     * [persist] 决定切换原因（USER_TOGGLE / PANEL_SYNC）：开启「记住中英文状态」时仅
+     * USER_TOGGLE 会持久化，PANEL_SYNC 始终为会话级临时同步。
      */
     private suspend fun dispatchAsciiSwitch(persist: Boolean) {
         val original = service.uiState.value.isAsciiMode

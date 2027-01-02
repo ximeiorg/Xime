@@ -104,6 +104,9 @@ fun LayoutDisplaySettingsContent(
     var autoNumberKeyboard by remember {
         mutableStateOf(SettingsPreferences.isAutoNumberKeyboardEnabled(context))
     }
+    var rememberAsciiMode by remember {
+        mutableStateOf(SettingsPreferences.isRememberAsciiModeEnabled(context))
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -403,6 +406,27 @@ fun LayoutDisplaySettingsContent(
                             onCheckedChange = { enabled ->
                                 autoNumberKeyboard = enabled
                                 SettingsPreferences.setAutoNumberKeyboardEnabled(context, enabled)
+                            }
+                        )
+                    }
+                )
+            }
+
+            item {
+                SettingCard(
+                    title = tr(R.string.s_jizhuzhongyingwenzhuangtai),
+                    subtitle = tr(R.string.s_shouqijianpanhuoqiehuanyingyong_ascii),
+                    onClick = {
+                        val enabled = !rememberAsciiMode
+                        rememberAsciiMode = enabled
+                        SettingsPreferences.setRememberAsciiModeEnabled(context, enabled)
+                    },
+                    trailing = {
+                        SettingSwitch(
+                            checked = rememberAsciiMode,
+                            onCheckedChange = { enabled ->
+                                rememberAsciiMode = enabled
+                                SettingsPreferences.setRememberAsciiModeEnabled(context, enabled)
                             }
                         )
                     }

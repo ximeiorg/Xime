@@ -106,4 +106,20 @@ class KeyboardAsciiStateMachineTest {
         // 数字面板仍是独立上下文
         assertEquals(AsciiKeyboardContext.NUMBER_PANEL, NumberPanel(MainType.FULL).asciiContext())
     }
+
+    // ── 开启中英记忆时（defaultMainAscii = true） ─────────
+
+    @Test
+    fun `defaultMainAscii 为 true 时数字面板返回主键盘保持英文`() {
+        // 记忆英文态直接进入数字框（forceNumberPanel）：无 main 记忆时退回主键盘不应切回中文
+        machine.reset(defaultMainAscii = true)
+        assertNull(machine.targetFor(AsciiKeyboardContext.MAIN, engineAscii = true))
+    }
+
+    @Test
+    fun `defaultMainAscii 为 true 且面板切过中文时返回主键盘恢复英文`() {
+        machine.reset(defaultMainAscii = true)
+        machine.saveMemory(AsciiKeyboardContext.NUMBER_PANEL, engineAscii = false)
+        assertEquals(true, machine.targetFor(AsciiKeyboardContext.MAIN, engineAscii = false))
+    }
 }

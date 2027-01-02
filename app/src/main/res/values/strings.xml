@@ -642,6 +642,8 @@
     <string name="s_shurukuangshipei">输入框适配</string>
     <string name="s_shuzikuangzidongshuzijianpan">数字框自动数字键盘</string>
     <string name="s_jinruhaoma_yanzhengmadengshuzi_1aed9">数字输入框自动弹出数字键盘</string>
+    <string name="s_jizhuzhongyingwenzhuangtai">记住中英文状态</string>
+    <string name="s_shouqijianpanhuoqiehuanyingyong_ascii">收起键盘或切换应用后保持当前中英文模式</string>
     <string name="s_fenxiangrizhi">分享日志</string>
     <string name="s_baocun">保存</string>
     <string name="s_shuaxin">刷新</string>

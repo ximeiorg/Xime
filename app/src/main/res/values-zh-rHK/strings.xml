@@ -631,6 +631,8 @@
     <string name="s_shurukuangshipei">輸入框適配</string>
     <string name="s_shuzikuangzidongshuzijianpan">數字框自動數字鍵盤</string>
     <string name="s_jinruhaoma_yanzhengmadengshuzi_1aed9">數字輸入框自動彈出數字鍵盤</string>
+    <string name="s_jizhuzhongyingwenzhuangtai">記住中英文狀態</string>
+    <string name="s_shouqijianpanhuoqiehuanyingyong_ascii">收起鍵盤或切換應用後保持當前中英文模式</string>
     <string name="s_fenxiangrizhi">分享日誌</string>
     <string name="s_baocun">儲存</string>
     <string name="s_shuaxin">重新整理</string>
